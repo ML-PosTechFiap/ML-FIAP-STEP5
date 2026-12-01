@@ -8,15 +8,23 @@
 # CPU-only no Linux), baixa o dataset público, treina o modelo (semente fixa), gera o índice FAISS do manual e baixa
 # o modelo de embeddings. A API sobe pronta e roda sem rede para modelos (HF offline). A rede só é usada no build.
 
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.23
+# Atualizar os digests após revisar os avisos de segurança da tag correspondente.
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+# ghcr.io/astral-sh/uv:0.12.23
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.23@sha256:61d393e44e249f2e4b526b6c7ddcecce245946826e608e11c93ad4f5bba55b21
 
 FROM ${UV_IMAGE} AS uv
 
 # 1) Dependências (só pyproject + uv.lock: o cache de camada sobrevive a mudanças de código).
 #    deps-api: só o runtime da API (grupo principal do pyproject). deps-ml: + grupo "ml" (MLflow, treino, manual).
 #    Evidently (grupo "monitoring") e ferramentas de dev não entram em nenhuma imagem.
-FROM ${PYTHON_IMAGE} AS uv-base
+# O digest fixa a origem; o upgrade aplica correções publicadas no Debian depois da imagem-base.
+FROM ${PYTHON_IMAGE} AS os-base
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM os-base AS uv-base
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -55,7 +63,7 @@ RUN python scripts/prepare_artifacts.py \
     && python -c "import json; print(json.load(open('models/trained/triage_model.json'))['metrics'])"
 
 # 3) Base de execução: usuário sem privilégios, sem ferramentas de build (uv fica fora das imagens finais).
-FROM ${PYTHON_IMAGE} AS base
+FROM os-base AS base
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

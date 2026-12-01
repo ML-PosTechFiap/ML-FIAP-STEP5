@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
       - name: Instalar uv
         uses: astral-sh/setup-uv@v5
@@ -50,23 +50,43 @@ jobs:
     needs: test
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build da imagem da API
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: api
+          pull: true
           tags: support-copilot:ci
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke test (offline, sem chave)
         run: |
+          set -euo pipefail
+          cleanup() {
+            docker logs api 2>&1 | tail -20 || true
+            docker rm -f api >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
           docker run -d --name api -p 8000:8000 -e LLM_PROVIDER=offline support-copilot:ci
-          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8000/health && break; sleep 2; done
-          curl -sf -X POST http://127.0.0.1:8000/triage -H 'Content-Type: application/json' \
+
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:8000/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "API não ficou saudável em 120 segundos; veja os logs do container acima." >&2
+            exit 1
+          fi
+
+          curl --fail --show-error --silent --max-time 15 -X POST http://127.0.0.1:8000/triage -H 'Content-Type: application/json' \
             -d '{"text":"I was charged twice on my invoice"}'
-          curl -sf -X POST http://127.0.0.1:8000/chat -H 'Content-Type: application/json' \
+          curl --fail --show-error --silent --max-time 15 -X POST http://127.0.0.1:8000/chat -H 'Content-Type: application/json' \
             -d '{"question":"How do I factory reset the router?"}'
-          docker logs api | tail -20
