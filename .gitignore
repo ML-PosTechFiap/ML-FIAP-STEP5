@@ -1,0 +1,34 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Secrets (LLM keys of stage 2 go in .env, never in git)
+.env
+.env.*
+!.env.example
+
+# Data: downloaded and derived (reproducible with scripts/download_data.py + training)
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+
+# MLflow local tracking (SQLite + artifacts, ~180 MB)
+artifacts/mlflow/*
+mlruns/
+!artifacts/mlflow/.gitkeep
+
+# Trained models and vector stores (reproducible with the training/indexing commands)
+models/trained/*
+models/vectorstore/*
+!models/**/.gitkeep
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

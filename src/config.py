@@ -1,0 +1,67 @@
+"""Project paths and settings shared by training, API and (later) RAG and monitoring.
+
+Every path is absolute, resolved from the repository root, so commands work from any working directory.
+Settings that change between environments can be overridden with environment variables.
+"""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+# Local secrets and settings (.env, never in git; see .env.example). Real environment variables win.
+load_dotenv(ROOT / ".env", override=False)
+
+DATA_RAW = ROOT / "data" / "raw"
+DATA_PROCESSED = ROOT / "data" / "processed"
+MODELS_TRAINED = ROOT / "models" / "trained"
+MLFLOW_DIR = ROOT / "artifacts" / "mlflow"
+
+# Dataset (see docs/dataset.md): public Hugging Face dataset, CC BY-NC 4.0, downloaded without login.
+DATASET_REPO = "Tobi-Bueck/customer-support-tickets"
+DATASET_FILE = "dataset-tickets-multi-lang-4-20k.csv"
+RAW_CSV = DATA_RAW / DATASET_FILE
+PROCESSED_CSV = DATA_PROCESSED / "tickets_en.csv"
+LANGUAGE = "en"
+TARGET = "queue"
+
+SEED = 42
+TEST_SIZE = 0.2
+MAX_TICKET_CHARS = 1000
+
+# MLflow: local SQLite backend + artifacts on disk, both under artifacts/mlflow.
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", f"sqlite:///{MLFLOW_DIR / 'mlflow.db'}")
+MLFLOW_ARTIFACT_ROOT = (MLFLOW_DIR / "artifacts").as_uri()
+MLFLOW_EXPERIMENT = "support-ticket-triage"
+REGISTERED_MODEL = "support-ticket-triage"
+
+# Model served by the API: the best pipeline of the last training, exported here by the training script.
+MODEL_PATH = Path(os.getenv("MODEL_PATH", MODELS_TRAINED / "triage_model.joblib"))
+MODEL_METADATA_PATH = MODEL_PATH.with_suffix(".json")
+
+# --- Stage 2: RAG over the PDF manuals (/chat) ---------------------------------------------------------------------
+MANUALS_DIR = Path(os.getenv("MANUALS_DIR", ROOT / "manuals"))
+VECTORSTORE_DIR = ROOT / "models" / "vectorstore"
+# Local embeddings: the manual never leaves the machine to be embedded (no API cost, no third party).
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+# Chunking chosen by retrieval evaluation (src/rag/evaluation.py, MLflow experiment "rag-eval", 21 questions):
+#   300/50 → hit@4 0.905 · 500/100 → 0.905 · 800/150 → 1.000 (MRR 0.782) · 1200/200 → 1.000 (MRR 0.794).
+# 800 characters ≈ 160–200 tokens keeps one manual section (a procedure or a table) per chunk, within the 256-token
+# window of all-MiniLM-L6-v2 (longer text is truncated by the model); the 150 overlap keeps steps that cross a
+# boundary together. 1200 was not chosen: chunks exceed the embedding window and become whole pages.
+CHUNK_SIZE = int(os.getenv("RAG_CHUNK_SIZE", "800"))
+CHUNK_OVERLAP = int(os.getenv("RAG_CHUNK_OVERLAP", "150"))
+TOP_K = int(os.getenv("RAG_TOP_K", "4"))
+# Cosine similarity of the best chunk below which the question is out of the manual's scope (no LLM call).
+# Calibrated with 800/150: lowest in-scope best score 0.317, highest out-of-scope 0.292 → threshold 0.30.
+RELEVANCE_THRESHOLD = float(os.getenv("RAG_RELEVANCE_THRESHOLD", "0.30"))
+
+# LLM: provider and model by environment variable; keys only from the environment (.env, never in git).
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").lower()
+LLM_MODEL = os.getenv("LLM_MODEL", "")
+LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0"))
+DEFAULT_LLM_MODELS = {"gemini": "gemini-2.5-flash", "openai": "gpt-4o-mini", "offline": "extractive-demo"}
+
+# Queues handled by the technical RAG; the others are routed to their team without calling the LLM.
+TECHNICAL_QUEUES = frozenset({"Technical Support", "IT Support", "Product Support", "Service Outages and Maintenance"})

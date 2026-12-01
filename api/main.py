@@ -1,0 +1,106 @@
+"""FastAPI application of the Support Copilot. Run: uv run uvicorn api.main:app --reload  (Swagger at /docs)."""
+
+import logging
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from api.middleware.request_context import RequestContextMiddleware
+from api.routes import ROUTERS
+from src.config import (
+    CHUNK_OVERLAP,
+    CHUNK_SIZE,
+    EMBEDDING_MODEL,
+    MANUALS_DIR,
+    MODEL_PATH,
+    RELEVANCE_THRESHOLD,
+    TECHNICAL_QUEUES,
+    TOP_K,
+    VECTORSTORE_DIR,
+)
+from src.ml.prediction.predictor import TriagePredictor
+from src.rag.generation.llm import describe, llm_from_env
+from src.rag.service import SupportChatService
+
+logger = logging.getLogger("support_copilot.api")
+
+
+def default_chat_service() -> SupportChatService:
+    """Builds the RAG from config: local embeddings, FAISS index of manuals/ (cached in models/vectorstore), LLM."""
+    from src.rag.retrieval.vectorstore import ManualIndex, local_embeddings
+
+    index = ManualIndex.from_folder(
+        MANUALS_DIR,
+        local_embeddings(EMBEDDING_MODEL),
+        CHUNK_SIZE,
+        CHUNK_OVERLAP,
+        cache_dir=VECTORSTORE_DIR,
+        model_name=EMBEDDING_MODEL,
+    )
+    return SupportChatService(
+        index=index,
+        llm=llm_from_env(),
+        technical_queues=TECHNICAL_QUEUES,
+        top_k=TOP_K,
+        relevance_threshold=RELEVANCE_THRESHOLD,
+        llm_name=describe(),
+    )
+
+
+def create_app(
+    model_path: Path = MODEL_PATH,
+    chat_service_factory: Callable[[], SupportChatService | None] | None = default_chat_service,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Loaded once per process; requests share them. Without a model or a RAG the API stays up and says so.
+        try:
+            app.state.predictor = TriagePredictor.load(model_path)
+            logger.info("Modelo carregado: %s", app.state.predictor.metadata.get("model_name"))
+        except FileNotFoundError as error:
+            app.state.predictor = None
+            logger.warning("%s", error)
+        app.state.chat_service, app.state.chat_error = None, "RAG desativado."
+        if chat_service_factory is not None:
+            try:
+                app.state.chat_service = chat_service_factory()
+                if app.state.chat_service and not app.state.chat_service.llm_available:
+                    logger.warning("RAG pronto, mas sem LLM: defina GOOGLE_API_KEY (ou OPENAI_API_KEY).")
+            except (FileNotFoundError, ValueError) as error:
+                app.state.chat_error = str(error)
+                logger.warning("RAG indisponível: %s", error)
+        yield
+
+    app = FastAPI(
+        title="Copilot de Suporte",
+        version="0.1.0",
+        description=(
+            "Triagem de chamados (modelo clássico rastreado no MLflow) e /chat com RAG sobre manuais em PDF, "
+            "com guardrails de entrada, privacidade (LGPD), relevância e saída."
+        ),
+        lifespan=lifespan,
+    )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
+        # Same 422 body as FastAPI, minus the echoed "input": a ticket can carry personal data (LGPD), and it
+        # should not come back in error responses or end up in client/proxy logs.
+        details = [
+            {key: value for key, value in item.items() if key not in {"input", "ctx", "url"}} for item in error.errors()
+        ]
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(details)}
+        )
+
+    app.add_middleware(RequestContextMiddleware)
+    for router in ROUTERS:
+        app.include_router(router)
+    return app
+
+
+app = create_app()

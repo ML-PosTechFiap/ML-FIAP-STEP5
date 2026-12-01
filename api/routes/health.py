@@ -1,0 +1,21 @@
+from fastapi import APIRouter, Request
+
+from api.schemas.triage import HealthResponse
+
+router = APIRouter(tags=["health"])
+
+
+@router.get("/health", response_model=HealthResponse, summary="Estado da API e do modelo")
+def health(request: Request) -> HealthResponse:
+    predictor = getattr(request.app.state, "predictor", None)
+    metadata = predictor.metadata if predictor else {}
+    chat = getattr(request.app.state, "chat_service", None)
+    return HealthResponse(
+        status="ok" if predictor else "degraded",
+        model_loaded=predictor is not None,
+        model_name=metadata.get("model_name"),
+        model_version=metadata.get("registered_version"),
+        rag_ready=chat is not None,
+        llm_configured=bool(chat and chat.llm_available),
+        manual_chunks=chat.index.chunk_count if chat else None,
+    )

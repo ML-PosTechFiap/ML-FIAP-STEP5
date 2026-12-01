@@ -1,0 +1,253 @@
+{
+  "language": "en",
+  "seed": 42,
+  "sample_size": 780,
+  "degradations": [
+    "surge",
+    "foreign",
+    "truncate",
+    "new_vocab",
+    "noise"
+  ],
+  "degradation_config": {
+    "surge_label": "Service Outages and Maintenance",
+    "surge_share": 0.3,
+    "foreign_share": 0.15,
+    "truncate_share": 0.4,
+    "truncate_keep": [
+      0.25,
+      0.5
+    ],
+    "new_vocab_share": 0.25,
+    "noise_share": 0.35,
+    "typo_rate": 0.08,
+    "junk_rate": 0.03,
+    "upper_rate": 0.25
+  },
+  "main": {
+    "title": "Drift: dados degradados × referência",
+    "rows_reference": 780,
+    "rows_current": 779,
+    "columns": [
+      {
+        "column": "char_count",
+        "method": "K-S p_value",
+        "score": 5.680098326788426e-12,
+        "threshold": 0.05,
+        "drifted": true
+      },
+      {
+        "column": "word_count",
+        "method": "K-S p_value",
+        "score": 3.9620462375307477e-13,
+        "threshold": 0.05,
+        "drifted": true
+      },
+      {
+        "column": "avg_word_length",
+        "method": "K-S p_value",
+        "score": 1.6968653370563176e-07,
+        "threshold": 0.05,
+        "drifted": true
+      },
+      {
+        "column": "uppercase_ratio",
+        "method": "K-S p_value",
+        "score": 1.7535032844114007e-76,
+        "threshold": 0.05,
+        "drifted": true
+      },
+      {
+        "column": "symbol_ratio",
+        "method": "K-S p_value",
+        "score": 7.288330896956978e-37,
+        "threshold": 0.05,
+        "drifted": true
+      },
+      {
+        "column": "oov_ratio",
+        "method": "K-S p_value",
+        "score": 5.205448929099816e-108,
+        "threshold": 0.05,
+        "drifted": true
+      },
+      {
+        "column": "confidence",
+        "method": "K-S p_value",
+        "score": 1.101184152184322e-10,
+        "threshold": 0.05,
+        "drifted": true
+      },
+      {
+        "column": "predicted_category",
+        "method": "chi-square p_value",
+        "score": 4.1658321684718805e-30,
+        "threshold": 0.05,
+        "drifted": true
+      },
+      {
+        "column": "label",
+        "method": "chi-square p_value",
+        "score": 1.387148077821473e-224,
+        "threshold": 0.05,
+        "drifted": true
+      }
+    ],
+    "drifted_count": 9,
+    "drift_share": 1.0,
+    "dataset_drift": true,
+    "reference_scores": {
+      "accuracy": 0.5487179487179488,
+      "f1_macro": 0.5400986571943525
+    },
+    "current_scores": {
+      "accuracy": 0.42105263157894735,
+      "f1_macro": 0.37184150026064333
+    },
+    "drifted_columns": [
+      "char_count",
+      "word_count",
+      "avg_word_length",
+      "uppercase_ratio",
+      "symbol_ratio",
+      "oov_ratio",
+      "confidence",
+      "predicted_category",
+      "label"
+    ]
+  },
+  "control": {
+    "title": "Controle: dados sem degradação × referência",
+    "rows_reference": 780,
+    "rows_current": 780,
+    "columns": [
+      {
+        "column": "char_count",
+        "method": "K-S p_value",
+        "score": 0.6540739298487779,
+        "threshold": 0.05,
+        "drifted": false
+      },
+      {
+        "column": "word_count",
+        "method": "K-S p_value",
+        "score": 0.7794238036006952,
+        "threshold": 0.05,
+        "drifted": false
+      },
+      {
+        "column": "avg_word_length",
+        "method": "K-S p_value",
+        "score": 0.7794238036006952,
+        "threshold": 0.05,
+        "drifted": false
+      },
+      {
+        "column": "uppercase_ratio",
+        "method": "K-S p_value",
+        "score": 0.28385985036491024,
+        "threshold": 0.05,
+        "drifted": false
+      },
+      {
+        "column": "symbol_ratio",
+        "method": "K-S p_value",
+        "score": 0.9999999599310416,
+        "threshold": 0.05,
+        "drifted": false
+      },
+      {
+        "column": "oov_ratio",
+        "method": "K-S p_value",
+        "score": 0.7386842310053667,
+        "threshold": 0.05,
+        "drifted": false
+      },
+      {
+        "column": "confidence",
+        "method": "K-S p_value",
+        "score": 0.5692393207404927,
+        "threshold": 0.05,
+        "drifted": false
+      },
+      {
+        "column": "predicted_category",
+        "method": "chi-square p_value",
+        "score": 0.1429126942912483,
+        "threshold": 0.05,
+        "drifted": false
+      },
+      {
+        "column": "label",
+        "method": "chi-square p_value",
+        "score": 0.999999999993838,
+        "threshold": 0.05,
+        "drifted": false
+      }
+    ],
+    "drifted_count": 0,
+    "drift_share": 0.0,
+    "dataset_drift": false,
+    "reference_scores": {
+      "accuracy": 0.5487179487179488,
+      "f1_macro": 0.5400986571943525
+    },
+    "current_scores": {
+      "accuracy": 0.5628205128205128,
+      "f1_macro": 0.5594272910562278
+    },
+    "drifted_columns": []
+  },
+  "single_degradation": {
+    "surge": {
+      "drifted_columns": [
+        "predicted_category",
+        "label"
+      ],
+      "drifted_count": 2,
+      "dataset_drift": false
+    },
+    "foreign": {
+      "drifted_columns": [
+        "avg_word_length",
+        "uppercase_ratio",
+        "oov_ratio",
+        "confidence",
+        "predicted_category"
+      ],
+      "drifted_count": 5,
+      "dataset_drift": true
+    },
+    "truncate": {
+      "drifted_columns": [
+        "char_count",
+        "word_count",
+        "uppercase_ratio",
+        "confidence",
+        "predicted_category"
+      ],
+      "drifted_count": 5,
+      "dataset_drift": true
+    },
+    "new_vocab": {
+      "drifted_columns": [
+        "avg_word_length",
+        "uppercase_ratio",
+        "oov_ratio"
+      ],
+      "drifted_count": 3,
+      "dataset_drift": false
+    },
+    "noise": {
+      "drifted_columns": [
+        "uppercase_ratio",
+        "symbol_ratio",
+        "oov_ratio",
+        "confidence",
+        "predicted_category"
+      ],
+      "drifted_count": 5,
+      "dataset_drift": true
+    }
+  }
+}
