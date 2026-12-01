@@ -77,10 +77,20 @@ def mask_pii(text: str, mask_ip: str = "public") -> MaskResult:
         explicit = re.fullmatch(_AT_BRACKETED, match["at"], re.IGNORECASE) or re.search(
             _DOT_BRACKETED, match["domain"], re.IGNORECASE
         )
-        if not explicit and _DOT_SPLIT.split(match["domain"])[-1].lower() not in _COMMON_TLDS:
+        if explicit:
+            found.append("EMAIL")
+            return "[EMAIL]"
+        # Plain "at": the address ends at the last label that is a TLD, so "joao at gmail.com.Thanks" keeps ".Thanks".
+        domain, position, labels = match["domain"], 0, []
+        for separator in _DOT_SPLIT.finditer(domain):
+            labels.append((domain[position : separator.start()], separator.start()))
+            position = separator.end()
+        labels.append((domain[position:], len(domain)))
+        ends = [end for index, (label, end) in enumerate(labels) if index > 0 and label.lower() in _COMMON_TLDS]
+        if not ends:
             return match.group(0)
         found.append("EMAIL")
-        return "[EMAIL]"
+        return "[EMAIL]" + domain[ends[-1] :]
 
     masked = _OBFUSCATED_EMAIL.sub(mask_obfuscated_email, text)
     masked = replace(_EMAIL, "EMAIL", masked)

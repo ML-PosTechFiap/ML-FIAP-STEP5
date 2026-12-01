@@ -6,6 +6,7 @@ HTTP status (documented in the README):
 - 400: the question was blocked by an input guardrail (prompt injection or banned topic): a policy violation by
   the client. The body has the same structure, with guardrails.blocked = true and the reason code.
 - 422: invalid input (empty, blank or over 1000 characters).
+- 429: more than CHAT_RATE_LIMIT_PER_MINUTE requests from the same IP in 60 s (Retry-After in seconds).
 - 503: RAG not available (no manual/index) or no LLM configured (no API key) for a technical question.
 """
 
@@ -16,6 +17,7 @@ from fastapi.responses import JSONResponse
 
 from api.dependencies.chat import get_chat_service
 from api.dependencies.model import get_predictor
+from api.dependencies.rate_limit import limit_chat_requests
 from api.schemas.chat import ChatRequest, ChatResponse, GuardrailsOut, RoutingOut, SourceOut
 from src.ml.prediction.predictor import TriagePredictor
 from src.rag.generation.llm import LLMUnavailableError
@@ -45,9 +47,11 @@ def _response(outcome: ChatOutcome) -> ChatResponse:
     "/chat",
     response_model=ChatResponse,
     summary="Responde dúvidas técnicas com base no manual em PDF (RAG + guardrails)",
+    dependencies=[Depends(limit_chat_requests)],
     responses={
         400: {"model": ChatResponse, "description": "Bloqueado por guardrail de entrada (injection/tema proibido)."},
         422: {"description": "Pergunta vazia, só espaços ou com mais de 1000 caracteres."},
+        429: {"description": "Limite de requisições por minuto excedido; veja o cabeçalho Retry-After."},
         503: {"description": "RAG ou LLM indisponível (ex.: sem GOOGLE_API_KEY)."},
     },
 )

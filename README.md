@@ -197,7 +197,7 @@ Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow 
 
 Os logs registram só o **código** do motivo e a categoria, nunca o texto da pergunta. O erro 422 também não devolve o texto enviado.
 
-O filtro de injection é heurístico e pode ter falsos negativos e positivos; mantenha prompt, validação de saída e revisão dos documentos como camadas adicionais. Em produção na arquitetura AWS, o limite de tamanho do corpo e rate limit ficam no AWS WAF associado ao ALB; não são aplicados por esta API local.
+O filtro de injection é heurístico e pode ter falsos negativos e positivos; mantenha prompt, validação de saída e revisão dos documentos como camadas adicionais. Em produção na arquitetura AWS, o limite de tamanho do corpo e rate limit ficam no AWS WAF associado ao ALB; não são aplicados por esta API local, exceto o limite local descrito abaixo.
 
 **Status HTTP do /chat:**
 
@@ -206,7 +206,10 @@ O filtro de injection é heurístico e pode ter falsos negativos e positivos; ma
 | 200 | Pergunta válida: respondida, não encontrada no manual, encaminhada, fora do escopo ou resposta retida pelo guardrail de saída. O campo `status` diz o que aconteceu. |
 | 400 | Bloqueio na entrada (injection ou tema proibido): violação de política por quem chamou. O corpo tem a mesma estrutura, com `guardrails.blocked=true` e o código. |
 | 422 | Validação do schema. |
+| 429 | Limite local de requisições por minuto excedido; o cabeçalho `Retry-After` traz os segundos de espera. Corpo: `{"detail": "Muitas requisições. Tente novamente em N s."}`. |
 | 503 | RAG ou LLM indisponível. |
+
+**Limite de requisições local (camada extra).** O `POST /chat` aceita até `CHAT_RATE_LIMIT_PER_MINUTE` requisições por minuto por IP (padrão **30**; `0` desliga), em janela deslizante e na memória do processo, sem dependência nova. O IP é o do socket (`request.client.host`); `X-Forwarded-For` é **ignorado** por padrão, pois qualquer cliente pode forjá-lo. Atrás de proxies confiáveis, declare quantos são em `CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS` (ALB = 1): a API passa a usar a entrada que fica essa quantidade de posições a partir da direita do cabeçalho. Sem isso, atrás de um ALB todos os clientes compartilhariam o IP do balanceador e o mesmo limite. Só o `/chat` é limitado, porque é ele que pode acionar o LLM pago; `/triage` roda só o modelo local e `/health` precisa responder sempre. Ao exceder, o log registra apenas o caminho e a espera, nunca o IP nem a pergunta. O contador é **por processo e por réplica**: não é compartilhado entre réplicas nem sobrevive a reinício. Em produção, o **AWS WAF junto ao ALB continua sendo o controle principal**; este limite serve para uso local e demonstração. Não há autenticação.
 
 Exemplo de resposta (modo `offline`, ao vivo):
 

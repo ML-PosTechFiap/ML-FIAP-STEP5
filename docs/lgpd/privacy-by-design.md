@@ -74,7 +74,7 @@ No `/triage`, que não usa LLM, a limpeza do texto (`src/ml/preprocessing/text.p
   - números de documentos fora dos formatos acima (RG, CNH, passaporte);
   - dados sensíveis descritos em texto livre.
 - PII comum é mascarada antes do guardrail de conteúdo, do classificador e do RAG; no `/triage`, o classificador também recebe apenas o texto mascarado. Os logs de bloqueio guardam somente o motivo, sem texto bruto.
-- A detecção de injection é heurística, não uma barreira absoluta. Em produção, limite do corpo e rate limit devem ser configurados no AWS WAF junto ao ALB.
+- A detecção de injection é heurística, não uma barreira absoluta. Em produção, limite do corpo e rate limit devem ser configurados no AWS WAF junto ao ALB, que é o controle principal. A API também tem um limite local do `POST /chat` (`CHAT_RATE_LIMIT_PER_MINUTE`, padrão 30 por minuto e por IP), em memória e por processo: é uma camada extra para uso local e demonstração, não é compartilhada entre réplicas e não guarda o IP nem a pergunta nos logs (só o caminho e o tempo de espera). `X-Forwarded-For` só é considerado se `CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS` for definido.
 
   Eles chegariam ao LLM. Evoluções possíveis:
   - um reconhecedor de entidades (por exemplo, Microsoft Presidio com spaCy em português);

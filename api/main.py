@@ -1,6 +1,7 @@
 """FastAPI application of the Support Copilot. Run: uv run uvicorn api.main:app --reload  (Swagger at /docs)."""
 
 import logging
+import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,9 +11,12 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from api.dependencies.rate_limit import SlidingWindowRateLimiter
 from api.middleware.request_context import RequestContextMiddleware
 from api.routes import ROUTERS
 from src.config import (
+    CHAT_RATE_LIMIT_PER_MINUTE,
+    CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS,
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     EMBEDDING_MODEL,
@@ -55,6 +59,9 @@ def default_chat_service() -> SupportChatService:
 def create_app(
     model_path: Path = MODEL_PATH,
     chat_service_factory: Callable[[], SupportChatService | None] | None = default_chat_service,
+    chat_rate_limit_per_minute: int = CHAT_RATE_LIMIT_PER_MINUTE,
+    trusted_proxy_hops: int = CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS,
+    clock: Callable[[], float] = time.monotonic,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -97,6 +104,8 @@ def create_app(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(details)}
         )
 
+    app.state.chat_rate_limiter = SlidingWindowRateLimiter(chat_rate_limit_per_minute, clock=clock)
+    app.state.trusted_proxy_hops = trusted_proxy_hops
     app.add_middleware(RequestContextMiddleware)
     for router in ROUTERS:
         app.include_router(router)

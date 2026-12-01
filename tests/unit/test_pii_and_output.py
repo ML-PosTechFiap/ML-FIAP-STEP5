@@ -88,6 +88,13 @@ def test_ordinary_sentences_with_at_and_dot_are_untouched(text):
     assert result.text == text and result.found == []
 
 
+def test_email_followed_by_text_without_space_is_masked_up_to_the_tld():
+    assert mask_pii("joao at gmail.com.Thanks").text == "[EMAIL].Thanks"
+    assert mask_pii("joao at gmail dot com dot Thanks").text == "[EMAIL] dot Thanks"
+    assert mask_pii("joao at empresa.com.br.Obrigado").text == "[EMAIL].Obrigado"
+    assert mask_pii("joao at empresa.com.br").text == "[EMAIL]"
+
+
 def test_look_at_a_domain_is_masked_as_an_acceptable_false_positive():
     assert mask_pii("Look at google.com for the manual").text == "[EMAIL] for the manual"
 

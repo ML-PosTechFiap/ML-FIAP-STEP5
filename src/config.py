@@ -65,3 +65,9 @@ DEFAULT_LLM_MODELS = {"gemini": "gemini-2.5-flash", "openai": "gpt-4o-mini", "of
 
 # Queues handled by the technical RAG; the others are routed to their team without calling the LLM.
 TECHNICAL_QUEUES = frozenset({"Technical Support", "IT Support", "Product Support", "Service Outages and Maintenance"})
+
+# Rate limit of POST /chat in memory, per client IP (extra layer for local use; in production the AWS WAF is the
+# main control and this counter is not shared between replicas). 0 turns it off.
+CHAT_RATE_LIMIT_PER_MINUTE = max(0, int(os.getenv("CHAT_RATE_LIMIT_PER_MINUTE", "30")))
+# Trusted proxies in front of the API (ALB = 1). 0, the default, ignores X-Forwarded-For and uses the socket address.
+CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS = max(0, int(os.getenv("CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS", "0")))
