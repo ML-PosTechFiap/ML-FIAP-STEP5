@@ -73,6 +73,8 @@ No `/triage`, que não usa LLM, a limpeza do texto (`src/ml/preprocessing/text.p
   - datas de nascimento;
   - números de documentos fora dos formatos acima (RG, CNH, passaporte);
   - dados sensíveis descritos em texto livre.
+- PII comum é mascarada antes do guardrail de conteúdo, do classificador e do RAG; no `/triage`, o classificador também recebe apenas o texto mascarado. Os logs de bloqueio guardam somente o motivo, sem texto bruto.
+- A detecção de injection é heurística, não uma barreira absoluta. Em produção, limite do corpo e rate limit devem ser configurados no AWS WAF junto ao ALB.
 
   Eles chegariam ao LLM. Evoluções possíveis:
   - um reconhecedor de entidades (por exemplo, Microsoft Presidio com spaCy em português);

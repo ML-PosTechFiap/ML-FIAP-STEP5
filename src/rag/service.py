@@ -97,13 +97,13 @@ class SupportChatService:
         return self.llm is not None
 
     def answer(self, question: str, predictor: TriagePredictor) -> ChatOutcome:
-        guard = check_input(question)
+        masked = mask_pii(question)
+        text = masked.text
+        guard = check_input(text)
         if guard.blocked:
             logger.info("chat blocked reason=%s", guard.reason)
             return ChatOutcome(status="blocked", answer=guard.message, blocked=True, reason=guard.reason)
 
-        masked = mask_pii(question)
-        text = masked.text
         prediction = predictor.predict(text)
         outcome = ChatOutcome(
             status="answered",
@@ -141,7 +141,8 @@ class SupportChatService:
         raw_answer = (ANSWER_PROMPT | self.llm | StrOutputParser()).invoke(
             {"context": format_context(hits), "question": text}
         )
-        checked = check_output(raw_answer, SYSTEM_PROMPT_MARKERS, NOT_FOUND_ANSWER)
+        cited_excerpts = {hit.page: hit.document.page_content for hit in hits}
+        checked = check_output(raw_answer, SYSTEM_PROMPT_MARKERS, NOT_FOUND_ANSWER, cited_excerpts)
         outcome.flags += checked.result.flags
         if checked.result.blocked:
             outcome.status, outcome.answer = "blocked", checked.result.message
@@ -153,6 +154,6 @@ class SupportChatService:
         outcome.answer = checked.text
         cited = {int(page) for page in _CITED_PAGE.findall(checked.text)}
         if cited:
-            outcome.sources = [source for source in outcome.sources if source.page in cited] or outcome.sources
+            outcome.sources = [source for source in outcome.sources if source.page in cited]
         logger.info("chat %s category=%s", outcome.status, outcome.category)
         return outcome

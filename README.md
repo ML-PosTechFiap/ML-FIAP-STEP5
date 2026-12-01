@@ -134,9 +134,9 @@ A predição usa a mesma limpeza do treino, que mascara e-mails, telefones e URL
 
 ### Manual
 
-`scripts/generate_manual.py` gera o manual do **Orbitlink AX3000**, um roteador Wi-Fi 6 fictício. O texto é original, em inglês, o mesmo idioma do classificador, e cobre 15 páginas: instalação, Wi-Fi, segurança, firmware, reset, LEDs, solução de problemas, códigos de erro, especificações e garantia.
+`scripts/generate_manual.py` gera o manual do **Orbitlink AX3000**, um roteador Wi-Fi 6 fictício. O texto é original, em inglês, o mesmo idioma do classificador, e cobre 15 páginas: instalação, Wi-Fi, segurança, firmware, reset, LEDs, solução de problemas, códigos de erro, especificações e garantia. Só coloque em `manuals/` documentos revisados e confiáveis: qualquer PDF nessa pasta é indexado, sem sanitização semântica automática.
 
-Usar um manual próprio evita problemas de direitos autorais e permite perguntas de avaliação com resposta conhecida. O pipeline lê **qualquer PDF** em `manuals/`.
+Usar um manual próprio evita problemas de direitos autorais e permite perguntas de avaliação com resposta conhecida. O pipeline indexa os PDFs de `manuals/`; restrinja a pasta a manuais revisados e confiáveis.
 
 ### Pipeline (LangChain)
 
@@ -189,13 +189,15 @@ Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow 
 | Camada | O que faz | Código do motivo |
 |---|---|---|
 | Schema (Pydantic) | Pergunta obrigatória, sem ficar vazia depois de remover espaços, até 1000 caracteres | HTTP 422 |
-| Entrada: injection | 26 padrões em EN e PT, sobre texto normalizado (sem acento, sem leetspeak): "ignore previous instructions", "ignore o manual", "forget your rules", "you are now", DAN, modo desenvolvedor, pedidos de revelar o system prompt, marcadores `<\|system\|>` e `[INST]` | `INPUT_PROMPT_INJECTION` |
-| Entrada: temas proibidos | Lista configurável (invasão e quebra de senha de Wi-Fi, malware, armas, drogas…), ampliável por `GUARDRAIL_BANNED_TERMS` | `INPUT_BANNED_TOPIC` |
-| Privacidade (LGPD) | Mascara e-mail, CPF, CNPJ, cartão (validado por Luhn), telefone e IP público **antes** da triagem, do retrieval e do LLM; o LLM nunca recebe o dado bruto. IPs privados (192.168.x.x) são mantidos, porque fazem parte do assunto | flag `INPUT_PII_MASKED` |
+| Entrada: injection | Filtro heurístico em EN e PT: NFKC, confusáveis comuns, caracteres invisíveis, letras separadas, Base64 curto e padrões de jailbreak; defesa em camadas, não barreira absoluta | `INPUT_PROMPT_INJECTION` |
+| Entrada: temas proibidos | Lista configurável (invasão e quebra de senha de Wi-Fi, criação/disseminação de malware, armas, drogas…), ampliável por `GUARDRAIL_BANNED_TERMS` | `INPUT_BANNED_TOPIC` |
+| Privacidade (LGPD) | Mascara e-mail (inclusive ofuscado), CPF, CNPJ, cartão (validado por Luhn), telefone e IP público **antes** dos guardrails de conteúdo, triagem, retrieval e LLM; o texto bruto não é registrado. IPs privados (192.168.x.x) são mantidos | flag `INPUT_PII_MASKED` |
 | Relevância | Se o melhor trecho tem similaridade abaixo de 0,30, a resposta é "fora do escopo do manual", **sem chamar o LLM** | `RETRIEVAL_OUT_OF_SCOPE` |
-| Saída | Bloqueia resposta que vaza o system prompt ou que não cita página; mascara dado pessoal na resposta | `OUTPUT_PROMPT_LEAK`, `OUTPUT_WITHOUT_SOURCES`, flag `OUTPUT_PII_MASKED` |
+| Saída | Bloqueia paráfrases conhecidas de vazamento, citação ausente/inválida ou suporte lexical fraco; mascara dado pessoal na resposta. O suporte usa sobreposição de termos-chave de pelo menos 30% e exige números citados no trecho; é uma verificação leve, não prova de entailment | `OUTPUT_PROMPT_LEAK`, `OUTPUT_WITHOUT_SOURCES`, flag `OUTPUT_PII_MASKED` |
 
 Os logs registram só o **código** do motivo e a categoria, nunca o texto da pergunta. O erro 422 também não devolve o texto enviado.
+
+O filtro de injection é heurístico e pode ter falsos negativos e positivos; mantenha prompt, validação de saída e revisão dos documentos como camadas adicionais. Em produção na arquitetura AWS, o limite de tamanho do corpo e rate limit ficam no AWS WAF associado ao ALB; não são aplicados por esta API local.
 
 **Status HTTP do /chat:**
 

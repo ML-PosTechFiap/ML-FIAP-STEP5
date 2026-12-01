@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 
 from api.dependencies.model import get_predictor
 from api.schemas.triage import CategoryScore, TicketRequest, TriageResponse
+from src.guardrails.pii import mask_pii
 from src.ml.prediction.predictor import TriagePredictor
 
 router = APIRouter(tags=["triage"])
@@ -16,7 +17,7 @@ router = APIRouter(tags=["triage"])
     responses={422: {"description": "Texto vazio, só espaços ou com mais de 1000 caracteres."}},
 )
 def triage(ticket: TicketRequest, predictor: Annotated[TriagePredictor, Depends(get_predictor)]) -> TriageResponse:
-    prediction = predictor.predict(ticket.text)
+    prediction = predictor.predict(mask_pii(ticket.text).text)
     return TriageResponse(
         category=prediction.category,
         confidence=round(prediction.confidence, 4),

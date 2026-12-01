@@ -1,6 +1,9 @@
 from fastapi.testclient import TestClient
 
 from api.main import create_app
+from api.routes.triage import triage as triage_endpoint
+from api.schemas.triage import TicketRequest
+from tests.fakes import StubPredictor
 
 
 def test_health_reports_loaded_model(client):
@@ -21,6 +24,13 @@ def test_triage_returns_category_and_confidence(client):
     assert 0 < body["confidence"] <= 1
     assert body["model_name"] == "toy_logreg" and body["model_version"] == 7
     assert all({"category", "probability"} <= set(item) for item in body["alternatives"])
+
+
+def test_triage_masks_obfuscated_pii_before_classifier():
+    predictor = StubPredictor("Technical Support")
+    triage_endpoint(TicketRequest(text="CPF 123 456 789 09 ana[at]example[dot]com"), predictor)
+    assert "123 456 789 09" not in predictor.texts[0]
+    assert "ana@example.com" not in predictor.texts[0]
 
 
 def test_empty_text_returns_422_with_clear_message(client):

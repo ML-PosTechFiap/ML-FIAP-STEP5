@@ -12,10 +12,11 @@ from dataclasses import dataclass
 
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 _CNPJ = re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b")
-_CPF = re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b")
+_CPF = re.compile(r"(?<!\d)\d{3}(?:[.\s-]?\d{3}){2}[.\s-]?\d{2}(?!\d)")
 _CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 _PHONE = re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)?(?:9\s?)?\d{4}[\s.-]?\d{4}(?!\w)")
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+_IPV6 = re.compile(r"(?<![\w:])[0-9a-fA-F:]{3,39}(?![\w:])")
 
 
 @dataclass(frozen=True)
@@ -50,9 +51,21 @@ def mask_pii(text: str, mask_ip: str = "public") -> MaskResult:
             return False
         return mask_ip == "all" or (mask_ip == "public" and ip.is_global)
 
-    masked = replace(_EMAIL, "EMAIL", text)
+    # Canonicalize common deliberate email obfuscations before pattern matching.
+    canonical = re.sub(r"\s*(?:\[at\]|\(at\)|\bat\b)\s*", "@", text, flags=re.IGNORECASE)
+    canonical = re.sub(r"\s*(?:\[dot\]|\(dot\)|\bdot\b)\s*", ".", canonical, flags=re.IGNORECASE)
+    masked = replace(_EMAIL, "EMAIL", canonical)
     if mask_ip != "none":
         masked = replace(_IPV4, "IP", masked, is_masked_ip)
+
+        def is_masked_ipv6(value: str) -> bool:
+            try:
+                address = ipaddress.ip_address(value)
+            except ValueError:
+                return False
+            return address.version == 6 and (mask_ip == "all" or (mask_ip == "public" and address.is_global))
+
+        masked = replace(_IPV6, "IP", masked, is_masked_ipv6)
     masked = replace(_CARD, "CARTAO", masked, _luhn)
     masked = replace(_CNPJ, "CNPJ", masked)
     masked = replace(_CPF, "CPF", masked)

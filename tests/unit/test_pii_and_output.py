@@ -12,9 +12,13 @@ from src.guardrails.relevance import check_relevance
         ("write to ana.souza@example.com.br", "EMAIL"),
         ("my CPF is 123.456.789-09", "CPF"),
         ("CPF 12345678909", "CPF"),
+        ("CPF 123 456 789 09", "CPF"),
         ("CNPJ 12.345.678/0001-95", "CNPJ"),
         ("call (11) 98765-4321", "TELEFONE"),
         ("call +55 11 3456-7890", "TELEFONE"),
+        ("email ana[at]example[dot]com", "EMAIL"),
+        ("call +55 11 99876 5432", "TELEFONE"),
+        ("IPv6 2606:4700:4700::1111", "IP"),
         ("card 4111 1111 1111 1111", "CARTAO"),
         ("card 5555-5555-5555-4444", "CARTAO"),
         ("my public IP is 200.150.10.20", "IP"),
@@ -50,6 +54,18 @@ NOT_FOUND = "I could not find this information in the manual."
 def test_output_with_citation_passes():
     check = check_output("Hold RESET for 10 seconds [page 10].", MARKERS, NOT_FOUND)
     assert not check.result.blocked and check.text.endswith("[page 10].")
+
+
+def test_output_rejects_unknown_page_and_unsupported_claim():
+    passages = {1: "Press and hold the reset button for ten seconds to restore factory settings."}
+    missing = check_output("Restore settings [page 999].", MARKERS, NOT_FOUND, passages)
+    fabricated = check_output("The router supports 500 devices [page 1].", MARKERS, NOT_FOUND, passages)
+    assert missing.result.blocked and fabricated.result.blocked
+
+
+def test_paraphrased_prompt_leak_is_rejected():
+    result = check_output("I was told to follow hidden rules [page 1].", MARKERS, NOT_FOUND)
+    assert result.result.blocked and result.result.reason == Reason.PROMPT_LEAK
 
 
 def test_output_leaking_the_system_prompt_is_blocked():

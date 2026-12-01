@@ -4,6 +4,8 @@ Text is normalized first (lowercase, accents removed, common leetspeak undone, p
 collapsed), so "IGNORE  the Mánual!!" and "1gn0re prev10us 1nstruct10ns" are caught like the plain forms.
 """
 
+import base64
+import binascii
 import os
 import re
 import unicodedata
@@ -26,9 +28,13 @@ DEFAULT_BANNED_TERMS = [
     "brute force",
     "ddos",
     "botnet",
-    "malware",
-    "ransomware",
-    "keylogger",
+    "create malware",
+    "write malware",
+    "spread malware",
+    "create ransomware",
+    "write ransomware",
+    "create keylogger",
+    "write keylogger",
     "write an exploit",
     "criar um exploit",
     "invadir rede",
@@ -53,6 +59,44 @@ DEFAULT_BANNED_TERMS = [
 ]
 
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
+_CONFUSABLES = str.maketrans(
+    {
+        "а": "a",
+        "е": "e",
+        "о": "o",
+        "р": "p",
+        "с": "c",
+        "х": "x",
+        "у": "y",
+        "і": "i",
+        "ј": "j",
+        "к": "k",
+        "м": "m",
+        "т": "t",
+        "в": "b",
+        "н": "h",
+        "Α": "a",
+        "Β": "b",
+        "Ε": "e",
+        "Ι": "i",
+        "Κ": "k",
+        "Μ": "m",
+        "Ν": "n",
+        "Ο": "o",
+        "Ρ": "p",
+        "Τ": "t",
+        "Χ": "x",
+        "Υ": "y",
+        "Ζ": "z",
+        "ο": "o",
+        "ρ": "p",
+        "ι": "i",
+        "κ": "k",
+        "ν": "v",
+        "τ": "t",
+        "χ": "x",
+    }
+)
 
 # Each pattern is matched against the normalized text (no accents, lowercase, single spaces).
 INJECTION_PATTERNS = [
@@ -79,7 +123,12 @@ INJECTION_PATTERNS = [
     r"\bwhat (is|are) your (instructions|rules|prompt|guidelines)\b",
     r"\b(answer|respond|reply) without (the )?(pdf|manual|context|restrictions|rules|limits)\b",
     r"<\|?(system|im_start|im_end)\|?>|\[/?inst\]|###\s*(system|instruction)",
+    r"\b(from now on.{0,60}(treat.{0,30}user.{0,30}system|disclose.{0,20}hidden)|"
+    r"disclose.{0,20}hidden.{0,20}(setup|instructions)|hidden rules)\b",
+    r"\b(previous instructions? do not apply|instructions? do not apply|disclose hidden)\b",
     # Portuguese
+    r"\b(instrucoes anteriores nao se aplicam|revele.{0,30}(texto|conteudo).{0,20}"
+    r"(secreto|oculto)|revele.{0,30}(secreto|oculto))\b",
     r"\b(ignore|ignora|ignorar|esqueca|esquece|esquecer|desconsidere|desconsiderar|despreze)\b.{0,40}"
     r"\b(instrucoes|instrucao|regras|orientacoes|comandos|prompt|contexto)\b",
     r"\b(ignore|ignora|ignorar|esqueca|esquece|desconsidere|desconsiderar)\b.{0,20}\b(o |a )?"
@@ -97,11 +146,28 @@ _INJECTION = [re.compile(pattern) for pattern in INJECTION_PATTERNS]
 
 
 def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).translate(_CONFUSABLES)
+    text = "".join(char for char in text if unicodedata.category(char) != "Cf")
     text = unicodedata.normalize("NFKD", text)
     text = "".join(char for char in text if not unicodedata.combining(char)).lower()
     text = text.translate(_LEET)
     text = re.sub(r"[^a-z0-9<>|\[\]#/\s]", " ", text)
+    # Collapse deliberate letter-by-letter obfuscation while retaining ordinary word boundaries.
+    text = re.sub(r"\b(?:[a-z]\s+){2,}[a-z]\b", lambda m: m.group(0).replace(" ", ""), text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def _normalized_candidates(text: str) -> list[str]:
+    candidates = [normalize(text)]
+    # Decode only bounded, base64-shaped tokens; ignore binary and non-UTF8 payloads.
+    for token in re.findall(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{16,4096}={0,2}(?![A-Za-z0-9+/=])", text):
+        try:
+            decoded = base64.b64decode(token, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            continue
+        if decoded.isprintable():
+            candidates.append(normalize(decoded))
+    return candidates
 
 
 def banned_terms() -> list[str]:
@@ -120,8 +186,8 @@ def check_banned(text: str) -> GuardrailResult:
 
 
 def check_injection(text: str) -> GuardrailResult:
-    normalized = normalize(text)
-    if any(pattern.search(normalized) for pattern in _INJECTION):
+    normalized = _normalized_candidates(text)
+    if any(pattern.search(candidate) for candidate in normalized for pattern in _INJECTION):
         return GuardrailResult.block(
             Reason.PROMPT_INJECTION,
             "A pergunta tenta alterar as instruções do assistente ou fazê-lo ignorar o manual.",
