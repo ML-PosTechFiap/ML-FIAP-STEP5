@@ -10,24 +10,33 @@ import ipaddress
 import re
 from dataclasses import dataclass
 
-_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
+# The lookbehind anchors the local part at its start, which keeps matching linear on long runs like "a.a.a.…".
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 _CNPJ = re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b")
 _CPF = re.compile(r"(?<!\d)\d{3}(?:[.\s-]?\d{3}){2}[.\s-]?\d{2}(?!\d)")
 _CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 _PHONE = re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)?(?:9\s?)?\d{4}[\s.-]?\d{4}(?!\w)")
-# Deliberately obfuscated e-mail: "ana[at]example[dot]com", "ana (at) example (dot) com", "ana at example dot com".
-# The words at/dot are only treated as separators inside this shape, never in ordinary sentences.
-_AT_BRACKETED = r"\s*(?:\[at\]|\(at\)|\{at\})\s*"
-_DOT_BRACKETED = r"\s*(?:\[dot\]|\(dot\)|\{dot\})\s*"
+# Deliberately obfuscated e-mail: "ana[at]example[dot]com", "ana ( at ) example <dot> com", "ana at example dot com",
+# "ana at example.com". The words at/dot are only treated as separators inside this shape, never in ordinary
+# sentences. Sizes are bounded and the local part is anchored, so matching stays linear on long text.
+# Known limitation: "arroba/ponto", fullwidth "＠/．" and spaced symbols ("joao @ gmail . com") are not covered.
+_AT_BRACKETED = r"\s{0,8}[\[({<]\s{0,4}at\s{0,4}[\])}>]\s{0,8}"
+_DOT_BRACKETED = r"\s{0,8}[\[({<]\s{0,4}dot\s{0,4}[\])}>]\s{0,8}"
+_LABEL = r"[\w-]{1,63}"
 _OBFUSCATED_EMAIL = re.compile(
-    rf"(?P<local>[\w.+-]+)(?P<at>{_AT_BRACKETED}|\s+at\s+)"
-    rf"(?P<domain>[\w-]+(?:(?:{_DOT_BRACKETED}|\s+dot\s+|\.)[\w-]+)+)",
+    rf"(?<![\w.+-])(?P<local>[\w.+-]{{1,64}})(?P<at>{_AT_BRACKETED}|\s{{1,8}}at\s{{1,8}})"
+    rf"(?P<domain>{_LABEL}(?:(?:{_DOT_BRACKETED}|\s{{1,8}}dot\s{{1,8}}|\.){_LABEL}){{1,8}})",
     re.IGNORECASE,
 )
-_DOT_WORD = re.compile(r"\s+dot\s+", re.IGNORECASE)
-# With plain words on both sides ("joao at gmail dot com") the final label must be a common TLD, which keeps
-# phrases like "look at the dot matrix display" out.
-_COMMON_TLDS = frozenset({"com", "net", "org", "edu", "gov", "info", "biz", "io", "dev", "br", "uk", "example"})
+_DOT_SPLIT = re.compile(r"\s{1,8}dot\s{1,8}|\.", re.IGNORECASE)
+# With a plain "at" the final label must be a common TLD ("joao at gmail.com", "joao at empresa dot co"), which keeps
+# phrases like "button at the back" and "look at the dot matrix display" out. "Look at google.com" is masked too:
+# harmless for support, and safer for privacy than missing a real address.
+_COMMON_TLDS = frozenset(
+    {"com", "net", "org", "edu", "gov", "info", "biz", "io", "dev", "co", "me", "ai", "app", "xyz", "online", "tech"}
+    | {"br", "uk", "pt", "es", "de", "fr", "it", "us", "ca", "au", "in", "jp", "mx", "ar", "cl", "nl", "ch", "ru", "cn"}
+    | {"example"}
+)
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _IPV6 = re.compile(r"(?<![\w:])[0-9a-fA-F:]{3,39}(?![\w:])")
 
@@ -68,10 +77,8 @@ def mask_pii(text: str, mask_ip: str = "public") -> MaskResult:
         explicit = re.fullmatch(_AT_BRACKETED, match["at"], re.IGNORECASE) or re.search(
             _DOT_BRACKETED, match["domain"], re.IGNORECASE
         )
-        if not explicit:
-            tld = re.split(r"\s+dot\s+|\.", match["domain"], flags=re.IGNORECASE)[-1].lower()
-            if not _DOT_WORD.search(match["domain"]) or tld not in _COMMON_TLDS:
-                return match.group(0)
+        if not explicit and _DOT_SPLIT.split(match["domain"])[-1].lower() not in _COMMON_TLDS:
+            return match.group(0)
         found.append("EMAIL")
         return "[EMAIL]"
 
