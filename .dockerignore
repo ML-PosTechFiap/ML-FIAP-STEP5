@@ -1,0 +1,29 @@
+# Only what the image needs goes into the build context. Secrets never do.
+.env
+.env.*
+!.env.example
+.git
+.github
+.venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.DS_Store
+.idea
+.vscode
+
+# Generated locally; the image builds its own copies (scripts/prepare_artifacts.py)
+data/raw/*
+data/processed/*
+models/trained/*
+models/vectorstore/*
+artifacts/
+
+# Not needed to run or build
+tests/
+notebooks/
+docs/
+MLET*.pdf
+*.md
+!README.md

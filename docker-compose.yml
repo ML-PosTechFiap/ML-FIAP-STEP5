@@ -1,0 +1,28 @@
+# API + MLflow UI para a demonstração.  docker compose up --build
+#   Swagger: http://localhost:8000/docs     MLflow: http://localhost:5050
+# A chave do LLM vem do ambiente do host (ou de um .env ao lado deste arquivo, lido só pelo compose para
+# substituir as variáveis abaixo; o .env não entra na imagem). Sem chave, use LLM_PROVIDER=offline.
+services:
+  api:
+    build:
+      context: .
+      target: api
+    image: support-copilot:latest
+    ports:
+      - "8000:8000"
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_MODEL: ${LLM_MODEL:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    restart: unless-stopped
+
+  mlflow:
+    build:
+      context: .
+      target: mlflow
+    image: support-copilot-mlflow:latest
+    # 5050 no host: no macOS a 5000 é do AirPlay.
+    ports:
+      - "5050:5000"
+    restart: unless-stopped

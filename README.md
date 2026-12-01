@@ -1,34 +1,62 @@
 # Copilot de Suporte — Datathon MLET (FIAP Pós-Tech, Fase 5)
 
-Motor de um copilot de suporte: um **modelo clássico** classifica a fila do chamado. As próximas etapas trazem um **RAG** sobre manuais em PDF com guardrails, o **monitoramento de drift** e o empacotamento em Docker.
+Motor de um copilot de suporte. Um chamado técnico chega à API e passa por estas etapas:
+1. Um **modelo clássico** classifica a fila.
+2. Um **RAG** sobre o manual em PDF responde as dúvidas técnicas, sempre atrás de **guardrails** de segurança e privacidade.
+3. Um relatório do **Evidently** mostra quando os dados de entrada sofrem drift.
 
-**Estado:**
-- **Etapa 1:** triagem com scikit-learn, MLflow e API.
-- **Etapa 2:** `/chat` com RAG sobre o manual em PDF e guardrails em camadas.
+Tudo roda em **Docker** e foi desenhado para escalar na nuvem com proteção de dados (LGPD).
 
-As etapas 3 e 4 ainda não foram feitas.
+| Etapa | Entrega | Onde |
+|---|---|---|
+| 1 — Triagem, API e tracking | TF-IDF + LogisticRegression, MLflow local, FastAPI `/triage` | [Modelo e MLflow](#modelo-e-mlflow), [API](#api) |
+| 2 — RAG e guardrails | `/chat` com LangChain, FAISS, Gemini e guardrails em camadas | [/chat](#chat--rag-sobre-o-manual-com-guardrails) |
+| 3 — Observabilidade e drift | Relatório HTML do Evidently e validação Pydantic | [Drift](#monitoramento-de-drift-evidently-ai) |
+| 4 — Docker, nuvem e governança | Dockerfile, compose, CI, arquitetura AWS e LGPD | [Docker](#docker), [Nuvem](#arquitetura-de-nuvem-aws), [LGPD](#privacy-by-design-lgpd) |
 
 ## Estrutura
 
 ```
-api/            FastAPI: main.py, routes/ (health, triage), schemas/ (Pydantic), dependencies/, middleware/
+api/            FastAPI: main.py, routes/ (health, triage, chat), schemas/ (Pydantic), dependencies/, middleware/
 src/config.py   caminhos e parâmetros (dataset, semente, MLflow, modelo servido)
 src/ml/         preprocessing/ (limpeza e dataset), training/ (pipelines, train, tune), evaluation/, prediction/
 src/rag/        ingestion/ (PDF), chunking/, retrieval/ (FAISS), generation/ (prompt, LLM), service.py, evaluation.py
 src/guardrails/ input_guard (injection, temas proibidos), pii (LGPD), relevance, output_guard
+src/monitoring/ drift/ (degradação, descritores, amostragem) e reports/ (Evidently, MLflow)
 manuals/        manual em PDF usado pelo RAG (qualquer PDF desta pasta entra no índice)
-scripts/        download_data.py, generate_manual.py
-tests/          unit/ e api/ (pytest)
-docs/           dataset.md (fonte, licença, classes)
-data/ models/ artifacts/   gerados localmente, fora do git
+scripts/        download_data, generate_manual, prepare_artifacts, generate_drift_report, export_requirements.sh
+tests/          unit/ e api/ (pytest, sem rede e sem chave)
+docs/           dataset.md, cloud/ (arquitetura AWS), diagrams/ (mermaid), lgpd/ (privacy by design)
+Dockerfile, docker-compose.yml, .dockerignore, .github/workflows/ci.yml
+data/ models/ artifacts/mlflow   gerados localmente, fora do git
 ```
 
 ## Como rodar
+
+### Com Docker (recomendado para a demonstração)
+
+Requisito: Docker. O build baixa o dataset, treina o modelo, gera o índice e baixa o modelo de embeddings, por isso leva uns 3–5 minutos na primeira vez.
+
+```bash
+docker compose up --build                       # API + MLflow UI
+#   Swagger:   http://localhost:8000/docs
+#   MLflow UI: http://localhost:5050            (execuções do treino feito no build, registry "champion")
+
+# Só a API, com Gemini (a chave vai só como variável de ambiente; nunca há .env na imagem):
+docker build -t support-copilot .
+docker run --rm -p 8000:8000 -e GOOGLE_API_KEY="$GOOGLE_API_KEY" support-copilot
+# Sem chave: -e LLM_PROVIDER=offline (respondedor extrativo de demonstração)
+```
+
+O compose lê `LLM_PROVIDER`, `LLM_MODEL`, `GOOGLE_API_KEY` e `OPENAI_API_KEY` do ambiente ou de um `.env` ao lado do `docker-compose.yml`. Esse arquivo só preenche as variáveis do compose e não entra na imagem.
+
+### Local, com uv
 
 Requisito: [uv](https://docs.astral.sh/uv/). O uv instala o Python 3.12 sozinho, se faltar.
 
 ```bash
 uv sync                                         # ambiente .venv com dependências travadas (uv.lock)
+uv run python scripts/prepare_artifacts.py      # tudo de uma vez: dados, treino, manual e índice (ou passo a passo abaixo)
 uv run python scripts/download_data.py          # dataset público → data/raw (sem login)
 uv run python -m src.ml.training.tune           # opcional: busca de hiperparâmetros por validação cruzada (MLflow)
 uv run python -m src.ml.training.train          # treina e compara os modelos, registra o melhor (cerca de 1 min)
@@ -37,10 +65,26 @@ uv run python scripts/generate_manual.py        # manual do roteador (PDF) → m
 uv run python -m src.rag.evaluation             # avaliação do retrieval → MLflow (experimento rag-eval)
 cp .env.example .env                            # e preencha GOOGLE_API_KEY (ou LLM_PROVIDER=offline, sem chave)
 uv run uvicorn api.main:app --reload            # Swagger em http://127.0.0.1:8000/docs
+uv run python scripts/generate_drift_report.py  # relatórios de drift → artifacts/evidently
 uv run pytest && uv run ruff check .            # testes e lint
 ```
 
-Para atualizar o `requirements.txt` (exigido pelo enunciado e usado pelo Docker na etapa 4), rode `uv export --format requirements-txt --no-dev --no-hashes --no-emit-project -o requirements.txt`.
+### Dependências: uv e requirements.txt
+
+O `pyproject.toml` e o `uv.lock` são a fonte da verdade, com as versões travadas para macOS e Linux. As dependências ficam em grupos:
+
+| Grupo | Conteúdo | Quem instala |
+|---|---|---|
+| principal | API: FastAPI, scikit-learn, LangChain, FAISS, sentence-transformers, torch | todos; é **só isso** que vai na imagem da API |
+| `ml` | MLflow, matplotlib, reportlab (treino, tracking, manual) | `uv sync`, build do modelo e imagem do MLflow |
+| `monitoring` | Evidently | `uv sync` |
+| `dev` | pytest, ruff, httpx | `uv sync` e CI |
+
+O `uv sync` instala todos os grupos (`default-groups`).
+
+No Linux, o torch vem do índice **CPU-only** do PyTorch (`[tool.uv.sources]`). A roda padrão do Linux traz bibliotecas CUDA de vários GB que a API não usa. No macOS, continua a roda do PyPI.
+
+O **`requirements.txt`** (entregável do enunciado) é exportado do lock com todas as dependências de execução, sem as de dev. O comando é `scripts/export_requirements.sh`, que acrescenta a linha `--extra-index-url` do índice CPU. Assim, um `pip install -r requirements.txt` também instala o torch CPU no Linux. O CI confere se o arquivo está igual ao lock.
 
 ## Dados
 
@@ -78,12 +122,13 @@ Por classe, o desempenho vai de F1 0,79 (Billing and Payments) a 0,43 (Sales and
 
 | Método | Rota | O que faz |
 |---|---|---|
-| GET | `/health` | Estado da API e do modelo carregado (nome e versão do registry) |
+| GET | `/health` | Estado da API, do modelo (nome e versão do registry), do RAG e do LLM |
 | POST | `/triage` | `{"text": "..."}` → categoria, confiança e as próximas categorias mais prováveis |
+| POST | `/chat` | `{"question": "..."}` → triagem, RAG sobre o manual e guardrails (seção abaixo) |
 
 Validação com Pydantic: o texto é obrigatório, não pode ficar vazio depois de remover espaços e tem no máximo 1000 caracteres. Fora disso, a API responde **422** com a mensagem em português e não devolve o texto enviado.
 
-A predição usa a mesma limpeza do treino, que mascara e-mails, telefones e URLs. Novas rotas, como o `/chat` da etapa 2, entram em `api/routes/` e na lista `ROUTERS`.
+A predição usa a mesma limpeza do treino, que mascara e-mails, telefones e URLs.
 
 ## /chat — RAG sobre o manual com guardrails
 
@@ -215,6 +260,93 @@ Requer os dados baixados e o modelo treinado. Saídas em `artifacts/evidently/`:
 
 As execuções ficam no MLflow, experimento `drift-monitoring`, com o HTML como artefato.
 
-## Próximas etapas
+## Docker
 
-- **Etapa 4:** Dockerfile, arquitetura de nuvem e LGPD.
+O `Dockerfile` é multi-stage, com uv, e gera duas imagens a partir de um **clone limpo**:
+
+| Estágio | O que faz |
+|---|---|
+| `deps-api` / `deps-ml` / `deps-mlflow-ui` | `uv sync --frozen` do lock, só com os grupos necessários; torch **CPU-only** |
+| `artifacts` | `scripts/prepare_artifacts.py`: baixa o dataset, treina (semente 42, registra no MLflow), gera o manual, monta o índice FAISS e baixa o all-MiniLM-L6-v2. Depois apaga os dados brutos |
+| `api` (padrão) | `python:3.12-slim` + venv da API + código + modelo + índice + embeddings. Usuário **não-root** (UID 10001), `HEALTHCHECK` em `/health`, porta 8000, Hugging Face **offline** |
+| `mlflow` | Só o MLflow + o banco do treino do build, para o `docker compose` |
+
+**Por que treinar e indexar no build?**
+- **A API sobe pronta e sem rede para modelos.** O container funciona com `--network none` e com o sistema de arquivos **somente leitura** (`--read-only`), testado.
+- **A imagem fica reprodutível.** Ela depende só do repositório, do lock e do dataset público com semente fixa. No build, a acurácia foi 0,5539 e o F1 macro 0,5436; localmente, o F1 foi 0,5432, uma diferença de bibliotecas numéricas.
+- **Rede só no build.** O build precisa de rede para o dataset (19 MB) e o modelo de embeddings (cerca de 90 MB).
+- **Alternativa em produção:** publicar o modelo e o índice versionados num bucket e baixar no início. Detalhes em [docs/cloud](docs/cloud/arquitetura-aws.md).
+
+**Tamanho** (linux/arm64): a imagem da API tem **2,59 GB** descompactada, **cerca de 0,58 GB** comprimida. A do MLflow tem 1,56 GB descompactada, cerca de 0,32 GB comprimida.
+- O torch CPU sozinho ocupa cerca de 690 MB.
+- Separar os grupos tirou cerca de 1 GB da imagem da API: Evidently, MLflow, matplotlib e reportlab não vão para ela.
+
+**Segredos:** `GOOGLE_API_KEY`, `OPENAI_API_KEY` e `LLM_PROVIDER` só entram como variáveis de ambiente na execução. O `.dockerignore` exclui `.env`, `.git`, `.venv`, dados, modelos locais e testes.
+
+## CI
+
+`.github/workflows/ci.yml` roda a cada push e pull request, sem segredos:
+1. `uv sync --locked`;
+2. `ruff check` e `ruff format --check`;
+3. confere se o `requirements.txt` bate com o lock;
+4. `pytest`;
+5. em seguida, o **build da imagem** com um smoke test: sobe o container em modo `offline` e chama `/health`, `/triage` e `/chat`.
+
+## Arquitetura de nuvem (AWS)
+
+```mermaid
+flowchart LR
+    user([Cliente]) -->|HTTPS| alb[ALB + WAF]
+    alb --> ecs[ECS Fargate<br/>2..N tarefas<br/>autoscaling CPU/requisições]
+    ecs --> s3[(S3: modelo, índice,<br/>manuais)]
+    ecs --> sm[Secrets Manager<br/>chave do LLM]
+    ecs -->|texto mascarado| llm[[API do LLM]]
+    ecs --> cw[CloudWatch<br/>logs com códigos, alarmes]
+    ci[GitHub Actions] --> ecr[(ECR)] --> ecs
+    mlf[MLflow em Fargate] --> rds[(RDS PostgreSQL)] & s3a[(S3 artefatos)]
+```
+
+- **Computação:** a mesma imagem roda no **ECS Fargate**, atrás de um **ALB** (com WAF e TLS), em sub-redes privadas de 2 zonas de disponibilidade.
+- **Escala:** mínimo de 2 tarefas, com autoscaling por CPU (~60%) e por requisições por tarefa, mais alarme de latência p95.
+- **Segredos e artefatos:**
+  - a chave do LLM fica no **Secrets Manager**;
+  - modelo, índice e manuais ficam no **S3**, versionados;
+  - o MLflow usa backend **RDS PostgreSQL** com artefatos no S3.
+- **Observabilidade:** logs, métricas e alarmes no **CloudWatch**, e o relatório de drift agendado pelo **EventBridge**.
+- **CI/CD:** GitHub Actions publica no **ECR**, autenticado por OIDC, e faz deploy rolling.
+- **Custo:** o maior item é o **LLM**, cobrado por token, que o roteamento e o limiar de relevância reduzem. Depois vêm o Fargate, o ALB e o NAT. Os preços não estão fixados aqui; use a AWS Pricing Calculator com o volume esperado.
+
+Diagrama completo em [docs/diagrams/arquitetura-aws.md](docs/diagrams/arquitetura-aws.md). Detalhes da escolha (Fargate em vez de Lambda ou EKS), da escala, da segurança, do custo e do caminho do repositório até a nuvem em [docs/cloud/arquitetura-aws.md](docs/cloud/arquitetura-aws.md).
+
+## Privacy by Design (LGPD)
+
+O que o código faz **antes** de qualquer texto chegar ao LLM:
+
+1. **Valida** a entrada (1–1000 caracteres). O erro 422 **não devolve** o texto enviado.
+2. **Bloqueia** prompt injection e temas proibidos.
+3. **Mascara** e-mail, CPF, CNPJ, cartão (validado por Luhn), telefone e IP público. **Só o texto mascarado** segue para a triagem, a busca, o LLM e os logs. Isso é provado por teste.
+4. **Minimiza:**
+   - chamados não técnicos e perguntas fora do manual **não chamam o LLM**;
+   - o prompt leva só a pergunta mascarada e os trechos do manual.
+5. Os **embeddings são locais**: nem o manual nem as perguntas vão para um serviço de embeddings.
+6. **Não há persistência** de perguntas ou respostas. Os **logs** registram só códigos (motivo do guardrail, categoria).
+7. A **saída** é verificada de novo: dado pessoal é mascarado e o vazamento de instruções é bloqueado.
+
+**Governança:**
+- **Base legal:** execução de contrato ou legítimo interesse, a definir pelo encarregado.
+- **Transferência internacional:** a API do LLM roda fora do Brasil. É preciso cláusulas-padrão da ANPD e um **DPA** com o provedor, em plano que não use os dados para treino.
+- **Retenção:** logs por 30–90 dias.
+- **Direitos do titular e encarregado (DPO):** o atendimento aos direitos e o papel do encarregado estão descritos no documento detalhado.
+- **Limitação honesta:** o mascaramento por regex **não pega nomes nem endereços**. A evolução é usar um reconhecedor de entidades (por exemplo, Presidio).
+
+Texto completo em [docs/lgpd/privacy-by-design.md](docs/lgpd/privacy-by-design.md).
+
+## Entregáveis
+
+| Entregável | Onde |
+|---|---|
+| Código-fonte (treino, API, RAG, guardrails, drift) | `src/`, `api/`, `scripts/` |
+| Relatório Evidently (HTML) | `artifacts/evidently/drift_report.html` (controle: `drift_report_control.html`) |
+| Ambiente Docker | `Dockerfile`, `docker-compose.yml`, `requirements.txt` |
+| README com nuvem e LGPD | este arquivo, `docs/cloud/` e `docs/lgpd/` |
+| Vídeo de 5 min (método STAR) | **gravado pelo aluno.** Roteiro sugerido: API no Swagger (`/triage` e `/chat` com reset de fábrica, cobrança, injection e e-mail mascarado), MLflow UI (execuções e registry), e o relatório de drift (degradado × controle) |
