@@ -15,6 +15,19 @@ _CNPJ = re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b")
 _CPF = re.compile(r"(?<!\d)\d{3}(?:[.\s-]?\d{3}){2}[.\s-]?\d{2}(?!\d)")
 _CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 _PHONE = re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)?(?:9\s?)?\d{4}[\s.-]?\d{4}(?!\w)")
+# Deliberately obfuscated e-mail: "ana[at]example[dot]com", "ana (at) example (dot) com", "ana at example dot com".
+# The words at/dot are only treated as separators inside this shape, never in ordinary sentences.
+_AT_BRACKETED = r"\s*(?:\[at\]|\(at\)|\{at\})\s*"
+_DOT_BRACKETED = r"\s*(?:\[dot\]|\(dot\)|\{dot\})\s*"
+_OBFUSCATED_EMAIL = re.compile(
+    rf"(?P<local>[\w.+-]+)(?P<at>{_AT_BRACKETED}|\s+at\s+)"
+    rf"(?P<domain>[\w-]+(?:(?:{_DOT_BRACKETED}|\s+dot\s+|\.)[\w-]+)+)",
+    re.IGNORECASE,
+)
+_DOT_WORD = re.compile(r"\s+dot\s+", re.IGNORECASE)
+# With plain words on both sides ("joao at gmail dot com") the final label must be a common TLD, which keeps
+# phrases like "look at the dot matrix display" out.
+_COMMON_TLDS = frozenset({"com", "net", "org", "edu", "gov", "info", "biz", "io", "dev", "br", "uk", "example"})
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _IPV6 = re.compile(r"(?<![\w:])[0-9a-fA-F:]{3,39}(?![\w:])")
 
@@ -51,10 +64,19 @@ def mask_pii(text: str, mask_ip: str = "public") -> MaskResult:
             return False
         return mask_ip == "all" or (mask_ip == "public" and ip.is_global)
 
-    # Canonicalize common deliberate email obfuscations before pattern matching.
-    canonical = re.sub(r"\s*(?:\[at\]|\(at\)|\bat\b)\s*", "@", text, flags=re.IGNORECASE)
-    canonical = re.sub(r"\s*(?:\[dot\]|\(dot\)|\bdot\b)\s*", ".", canonical, flags=re.IGNORECASE)
-    masked = replace(_EMAIL, "EMAIL", canonical)
+    def mask_obfuscated_email(match: re.Match) -> str:
+        explicit = re.fullmatch(_AT_BRACKETED, match["at"], re.IGNORECASE) or re.search(
+            _DOT_BRACKETED, match["domain"], re.IGNORECASE
+        )
+        if not explicit:
+            tld = re.split(r"\s+dot\s+|\.", match["domain"], flags=re.IGNORECASE)[-1].lower()
+            if not _DOT_WORD.search(match["domain"]) or tld not in _COMMON_TLDS:
+                return match.group(0)
+        found.append("EMAIL")
+        return "[EMAIL]"
+
+    masked = _OBFUSCATED_EMAIL.sub(mask_obfuscated_email, text)
+    masked = replace(_EMAIL, "EMAIL", masked)
     if mask_ip != "none":
         masked = replace(_IPV4, "IP", masked, is_masked_ip)
 

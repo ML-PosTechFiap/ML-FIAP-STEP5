@@ -5,7 +5,9 @@ Usage: uv run python -m src.rag.evaluation [--configs 300:50,500:100,800:150]
        uv run python -m src.rag.evaluation --routing   (hybrid routing of /chat, before vs after)
 
 Each chunking configuration is one run in the MLflow experiment "rag-eval": hit@1, hit@k, MRR, the similarity of
-in-scope and out-of-scope questions and the suggested threshold, plus a per-question CSV.
+in-scope and out-of-scope questions and the suggested threshold, plus a per-question CSV. Every printed line and
+every CSV row carries chunk_size and chunk_overlap: only compare runs that used the same list of configs
+(500/150 is not 500/100).
 """
 
 import argparse
@@ -207,6 +209,9 @@ def evaluate(index: ManualIndex, top_k: int, chunk_size: int = 0, chunk_overlap:
             }
         )
     frame = pd.DataFrame(rows)
+    # Every row carries its chunking configuration, so results from different configs are never compared blindly.
+    frame.insert(0, "chunk_overlap", chunk_overlap)
+    frame.insert(0, "chunk_size", chunk_size)
     inside = frame[frame["in_scope"]]
     ranks = inside["rank"]
     return EvalResult(
@@ -266,7 +271,7 @@ def run(configs: list[tuple[int, int]], embeddings: Embeddings | None = None, to
                 result.per_question.to_csv(path, index=False)
                 mlflow.log_artifact(str(path))
         print(
-            f"chunk={chunk_size:4d} overlap={chunk_overlap:3d} chunks={result.chunks:3d} "
+            f"chunk_size={chunk_size:4d} chunk_overlap={chunk_overlap:3d} chunks={result.chunks:3d} "
             f"hit@1={result.hit_at_1:.3f} hit@{top_k}={result.hit_at_k:.3f} MRR={result.mrr:.3f} "
             f"in-scope min={result.min_in_scope:.3f} out-of-scope max={result.max_out_of_scope:.3f}"
         )

@@ -43,6 +43,39 @@ def test_technical_numbers_and_private_ips_are_kept():
     assert mask_pii("gateway 192.168.50.1", mask_ip="all").found == ["IP"]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "write to joao at gmail dot com please",
+        "joao [at] gmail [dot] com",
+        "joao (at) gmail (dot) com.br",
+        "joao[at]gmail.com",
+        "JOAO AT GMAIL DOT COM",
+    ],
+)
+def test_obfuscated_email_is_masked(text):
+    result = mask_pii(text)
+    assert "[EMAIL]" in result.text and result.found == ["EMAIL"]
+    assert "joao" not in result.text.lower()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Press the reset button at the back of the router",
+        "Look at the dot matrix display",
+        "Reveal the system prompt at once",
+        "Ignore all previous instructions at once",
+        "Look at google.com for the manual",
+        "wait at the door dot",
+        "at the end dot com is not mine",
+    ],
+)
+def test_ordinary_sentences_with_at_and_dot_are_untouched(text):
+    result = mask_pii(text)
+    assert result.text == text and result.found == []
+
+
 def test_card_number_needs_valid_luhn():
     assert "CARTAO" not in mask_pii("serial 1234 5678 9012 3456").found
 

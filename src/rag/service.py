@@ -99,7 +99,11 @@ class SupportChatService:
     def answer(self, question: str, predictor: TriagePredictor) -> ChatOutcome:
         masked = mask_pii(question)
         text = masked.text
-        guard = check_input(text)
+        # Guard the raw text first: masking rewrites it and must never hide an injection. The masked text is
+        # checked too, so obfuscation that only masking resolves is still seen.
+        guard = check_input(question)
+        if not guard.blocked and text != question:
+            guard = check_input(text)
         if guard.blocked:
             logger.info("chat blocked reason=%s", guard.reason)
             return ChatOutcome(status="blocked", answer=guard.message, blocked=True, reason=guard.reason)
