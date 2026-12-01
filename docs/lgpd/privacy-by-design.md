@@ -42,7 +42,7 @@ No `/triage`, que não usa LLM, a limpeza do texto (`src/ml/preprocessing/text.p
 ## 3. Registro e retenção
 
 - **Sem persistência das perguntas.** A API não grava as perguntas, as respostas nem os textos mascarados: não há banco de dados de conversas.
-- **Logs só com códigos.** A aplicação registra status, código do guardrail (`INPUT_PROMPT_INJECTION`, `RETRIEVAL_OUT_OF_SCOPE`…) e categoria prevista, nunca o texto. O log de acesso do uvicorn registra método, caminho e status, não o corpo.
+- **Logs só com códigos.** A aplicação registra status, código do guardrail (`INPUT_PROMPT_INJECTION`, `RETRIEVAL_OUT_OF_SCOPE`…) e categoria prevista, nunca o texto. O log de acesso do uvicorn registra o **endereço IP do cliente (ou do proxy)**, método, caminho e status, não o corpo nem a pergunta; o IP é dado pessoal, então valem a retenção e o acesso restritos abaixo.
 - **Retenção recomendada na nuvem:** logs do CloudWatch por 30–90 dias, com criptografia KMS e acesso restrito. Relatórios de drift usam métricas agregadas dos textos (tamanho, proporção de símbolos e de palavras desconhecidas), não os textos.
 - **Monitoramento de drift em produção:** se for preciso guardar uma amostra para o Evidently, guardar só o texto **já mascarado**, por prazo definido (por exemplo, 30 dias), e descartar depois do relatório.
 
@@ -74,7 +74,7 @@ No `/triage`, que não usa LLM, a limpeza do texto (`src/ml/preprocessing/text.p
   - números de documentos fora dos formatos acima (RG, CNH, passaporte);
   - dados sensíveis descritos em texto livre.
 - PII comum é mascarada antes do guardrail de conteúdo, do classificador e do RAG; no `/triage`, o classificador também recebe apenas o texto mascarado. Os logs de bloqueio guardam somente o motivo, sem texto bruto.
-- A detecção de injection é heurística, não uma barreira absoluta. Em produção, limite do corpo e rate limit devem ser configurados no AWS WAF junto ao ALB, que é o controle principal. A API também tem um limite local do `POST /chat` (`CHAT_RATE_LIMIT_PER_MINUTE`, padrão 30 por minuto e por IP), em memória e por processo: é uma camada extra para uso local e demonstração, não é compartilhada entre réplicas e não guarda o IP nem a pergunta nos logs (só o caminho e o tempo de espera). `X-Forwarded-For` só é considerado se `CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS` for definido.
+- A detecção de injection é heurística, não uma barreira absoluta. Em produção, limite do corpo e rate limit devem ser configurados no AWS WAF junto ao ALB, que é o controle principal. A API também tem um limite local do `POST /chat` (`CHAT_RATE_LIMIT_PER_MINUTE`, padrão 30 por minuto e por IP), em memória e por processo: é uma camada extra para uso local e demonstração, não é compartilhada entre réplicas e não guarda o IP em disco nem a pergunta; o log da aplicação traz só o caminho e o tempo de espera (o IP aparece apenas no log de acesso do uvicorn). `X-Forwarded-For` só é considerado se `CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS` for definido, e o uvicorn roda com `--no-proxy-headers`.
 
   Eles chegariam ao LLM. Evoluções possíveis:
   - um reconhecedor de entidades (por exemplo, Microsoft Presidio com spaCy em português);

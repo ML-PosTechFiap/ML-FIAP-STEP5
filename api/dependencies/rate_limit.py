@@ -72,19 +72,37 @@ class SlidingWindowRateLimiter:
             del self._hits[key]
 
 
+def normalize_ip(value: str) -> str | None:
+    """Canonical rate-limit key: IPv4-mapped IPv6 becomes IPv4, the IPv6 zone is dropped and IPv6 is grouped by /64
+    (one customer holds a whole /64, so per-address keys would let one host dodge the limit). None if not an IP."""
+    try:
+        address = ipaddress.ip_address(value.strip().split("%", 1)[0])
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
+
+
 def client_ip(request: Request, trusted_proxy_hops: int = 0) -> str:
     """request.client.host by default. X-Forwarded-For is only read when the operator declares how many trusted
-    proxies append to it (the entry `hops` from the right is the address seen by the first trusted proxy)."""
+    proxies append to it (the entry `hops` from the right is the address seen by the first trusted proxy).
+    Repeated X-Forwarded-For lines are joined in order, as proxies append to the last one.
+
+    Run uvicorn with --no-proxy-headers: by default it rewrites client.host from X-Forwarded-For when the peer is
+    127.0.0.1, which lets a client forge its key."""
     direct = request.client.host if request.client else "unknown"
+    fallback = normalize_ip(direct) or direct
     if trusted_proxy_hops > 0:
-        parts = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",") if part.strip()]
+        joined = ",".join(request.headers.getlist("x-forwarded-for"))
+        parts = [part.strip() for part in joined.split(",") if part.strip()]
         if len(parts) >= trusted_proxy_hops:
-            candidate = parts[-trusted_proxy_hops]
-            try:
-                return str(ipaddress.ip_address(candidate))
-            except ValueError:
-                pass
-    return direct
+            candidate = normalize_ip(parts[-trusted_proxy_hops])
+            if candidate:
+                return candidate
+    return fallback
 
 
 async def limit_chat_requests(request: Request) -> None:

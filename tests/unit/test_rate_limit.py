@@ -1,8 +1,10 @@
 import threading
 
+import pytest
 from starlette.requests import Request
 
-from api.dependencies.rate_limit import SlidingWindowRateLimiter, client_ip
+from api.dependencies.rate_limit import SlidingWindowRateLimiter, client_ip, normalize_ip
+from src.config import non_negative_int_env
 
 
 class FakeClock:
@@ -104,3 +106,43 @@ def test_client_ip_trusts_only_the_declared_proxy_hops():
     assert client_ip(request, trusted_proxy_hops=3) == "10.0.0.5"  # fewer entries than hops: fall back to the socket
     assert client_ip(make_request(forwarded="not-an-ip"), trusted_proxy_hops=1) == "10.0.0.5"
     assert client_ip(make_request(), trusted_proxy_hops=1) == "10.0.0.5"
+
+
+def make_multi_header_request(values, host="10.0.0.5"):
+    headers = [(b"x-forwarded-for", value.encode()) for value in values]
+    return Request({"type": "http", "headers": headers, "client": (host, 1234)})
+
+
+def test_repeated_x_forwarded_for_lines_are_joined_in_order():
+    # A forged first line must not be read as the proxy-observed address: the proxy appended 203.0.113.9 last.
+    request = make_multi_header_request(["6.6.6.6", "203.0.113.9"])
+    assert client_ip(request, trusted_proxy_hops=1) == "203.0.113.9"
+    assert client_ip(request, trusted_proxy_hops=2) == "6.6.6.6"
+    assert client_ip(make_multi_header_request(["6.6.6.6, 7.7.7.7", "203.0.113.9"]), trusted_proxy_hops=2) == "7.7.7.7"
+
+
+def test_ip_keys_are_normalized():
+    assert normalize_ip("::ffff:192.0.2.1") == "192.0.2.1"
+    assert normalize_ip("fe80::1%eth0") == normalize_ip("fe80::1") == "fe80::/64"
+    assert normalize_ip("2001:db8::1") == normalize_ip("2001:db8::ffff:1") == "2001:db8::/64"
+    assert normalize_ip("2001:db8:0:1::1") != normalize_ip("2001:db8::1")
+    assert normalize_ip("203.0.113.9") == "203.0.113.9" and normalize_ip("not-an-ip") is None
+    assert client_ip(make_request(host="::ffff:192.0.2.1")) == "192.0.2.1"
+    assert client_ip(make_request(host="2001:db8::5")) == "2001:db8::/64"
+    assert client_ip(make_request(forwarded="::ffff:198.51.100.4"), trusted_proxy_hops=1) == "198.51.100.4"
+
+
+@pytest.mark.parametrize("name", ["CHAT_RATE_LIMIT_PER_MINUTE", "CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS"])
+def test_invalid_numeric_settings_fail_with_a_clear_message(monkeypatch, name):
+    for bad in ("abc", "1.5", "-3"):
+        monkeypatch.setenv(name, bad)
+        with pytest.raises(ValueError, match=f"{name} inválido"):
+            non_negative_int_env(name, 30)
+    monkeypatch.setenv(name, " 7 ")
+    assert non_negative_int_env(name, 30) == 7
+    monkeypatch.setenv(name, "0")
+    assert non_negative_int_env(name, 30) == 0
+    monkeypatch.setenv(name, "")
+    assert non_negative_int_env(name, 30) == 30
+    monkeypatch.delenv(name)
+    assert non_negative_int_env(name, 30) == 30
