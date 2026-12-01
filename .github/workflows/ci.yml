@@ -67,6 +67,33 @@ jobs:
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Cache do banco Trivy
+        id: trivy-cache-date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ runner.os }}-${{ steps.trivy-cache-date.outputs.day }}
+          restore-keys: trivy-db-${{ runner.os }}-
+      - name: Relatório Trivy (HIGH e CRITICAL)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${HOME}/.cache/trivy:/root/.cache/trivy" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners vuln --format table --severity HIGH,CRITICAL --exit-code 0 support-copilot:ci
+      - name: Bloquear CRITICAL corrigíveis com Trivy
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${HOME}/.cache/trivy:/root/.cache/trivy" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners vuln --format table --severity CRITICAL --ignore-unfixed --exit-code 1 support-copilot:ci
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ runner.os }}-${{ steps.trivy-cache-date.outputs.day }}
       - name: Smoke test (offline, sem chave)
         run: |
           set -euo pipefail
@@ -94,7 +121,7 @@ jobs:
             fi
           done
           if [ "$ready" -ne 1 ]; then
-            echo "API não ficou saudável em ${health_timeout_seconds} segundos; veja os logs do container acima." >&2
+            echo "API não ficou saudável em ${health_timeout_seconds} segundos; os logs do container serão impressos abaixo." >&2
             exit 1
           fi
 

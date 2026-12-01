@@ -9,7 +9,8 @@
 # o modelo de embeddings. A API sobe pronta e roda sem rede para modelos (HF offline). A rede só é usada no build.
 
 # Atualizar os digests após revisar os avisos de segurança da tag correspondente.
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+# python:3.12-slim-trixie (multi-arch OCI index)
+ARG PYTHON_IMAGE=python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # ghcr.io/astral-sh/uv:0.12.23
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.23@sha256:61d393e44e249f2e4b526b6c7ddcecce245946826e608e11c93ad4f5bba55b21
 
