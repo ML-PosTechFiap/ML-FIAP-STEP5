@@ -6,7 +6,7 @@ from src.rag.service import SupportChatService
 from tests.fakes import RecordingChatModel
 
 
-def make_client(toy_model_path, manual_index, llm, threshold=0.2, top2=0.2, manual_match=0.55):
+def make_client(toy_model_path, manual_index, llm, threshold=0.2, top2=0.2, manual_match=0.55, **extra):
     def factory():
         return SupportChatService(
             manual_index,
@@ -16,6 +16,7 @@ def make_client(toy_model_path, manual_index, llm, threshold=0.2, top2=0.2, manu
             relevance_threshold=threshold,
             top2_min_probability=top2,
             manual_match_threshold=manual_match,
+            **extra,
         )
 
     return TestClient(create_app(toy_model_path, chat_service_factory=factory))
@@ -97,3 +98,21 @@ def test_technical_question_misclassified_still_reaches_rag_by_manual_match(toy_
     assert response.status_code == 200 and body["status"] == "answered"
     assert body["category"] == "Billing and Payments"  # the predicted category is kept
     assert body["routing"]["reason"] == "manual_match" and body["routing"]["best_score"] >= 0.06
+
+
+def test_billing_ticket_that_the_classifier_calls_technical_is_routed_to_billing_and_the_schema_is_unchanged(
+    toy_model_path, manual_index
+):
+    llm = RecordingChatModel(answers=["must not be called"])
+    question = "router error code and the firmware update failed, I want a refund of the invoice"
+    with make_client(
+        toy_model_path, manual_index, llm, threshold=0.0, manual_match=2.0, intent_max_evidence=2.0
+    ) as client:
+        response = client.post("/chat", json={"question": question})
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"status", "answer", "category", "confidence", "sources", "routing", "guardrails"}
+    assert set(body["routing"]) == {"to_rag", "reason", "best_score"}
+    assert body["routing"]["reason"] == "not_technical"
+    assert body["status"] == "routed" and body["routing"]["to_rag"] is False
+    assert body["category"] == "Billing and Payments" and body["sources"] == [] and llm.prompts == []

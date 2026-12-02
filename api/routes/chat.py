@@ -26,6 +26,13 @@ from src.rag.service import ChatOutcome, SupportChatService
 router = APIRouter(tags=["chat"])
 
 
+def _routing(outcome: ChatOutcome) -> RoutingOut | None:
+    if outcome.routing is None:
+        return None
+    decision = outcome.routing
+    return RoutingOut(to_rag=decision.to_rag, reason=decision.reason, best_score=decision.best_score)
+
+
 def _response(outcome: ChatOutcome) -> ChatResponse:
     return ChatResponse(
         status=outcome.status,
@@ -33,7 +40,7 @@ def _response(outcome: ChatOutcome) -> ChatResponse:
         category=outcome.category,
         confidence=outcome.confidence,
         sources=[SourceOut(**vars(source)) for source in outcome.sources],
-        routing=RoutingOut(**vars(outcome.routing)) if outcome.routing else None,
+        routing=_routing(outcome),
         guardrails=GuardrailsOut(
             blocked=outcome.blocked,
             reason=outcome.reason.value if outcome.reason else None,

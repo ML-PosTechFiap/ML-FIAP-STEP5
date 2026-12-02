@@ -354,3 +354,32 @@ def test_answer_hit_counts_refused_questions_as_misses(manual_index):
         "mean_answer_words": 0.0,
     }
     assert answer_metrics(answered)["mean_answer_words"] == 13.0  # "Hold the RESET button ... [page 10]."
+
+
+def test_question_about_another_brand_is_refused_without_the_llm(manual_index):
+    llm = RecordingChatModel(answers=["must not be called"])
+    outcome = service(manual_index, llm).answer("my Netgear Orbi LED is amber", StubPredictor("Technical Support"))
+    assert outcome.status == "out_of_scope" and outcome.reason == Reason.OUT_OF_SCOPE
+    assert "Orbitlink AX3000" in outcome.answer and outcome.sources == [] and llm.prompts == []
+    assert outcome.routing is not None and outcome.routing.to_rag
+
+
+def test_network_settings_of_the_users_own_device_are_refused_with_its_own_message(manual_index):
+    llm = RecordingChatModel(answers=["must not be called"])
+    question = "my smart TV can't see the 5 GHz network, how do I reset the TV's network settings?"
+    outcome = service(manual_index, llm).answer(question, StubPredictor("Technical Support"))
+    assert outcome.status == "out_of_scope" and "aparelho" in outcome.answer and llm.prompts == []
+
+
+def test_a_question_that_names_the_product_is_not_refused_by_scope(manual_index):
+    llm = RecordingChatModel(answers=["Hold the RESET button for 10 seconds [page 10]."])
+    question = "How do I reset the Orbitlink AX3000 that I use with my Netgear modem? Hold the RESET button"
+    outcome = service(manual_index, llm).answer(question, StubPredictor("Technical Support"))
+    assert outcome.status == "answered"
+
+
+def test_product_scope_can_be_turned_off_to_measure_it(manual_index):
+    llm = RecordingChatModel(answers=["Hold the RESET button for 10 seconds [page 10]."])
+    off = SupportChatService(manual_index, llm, TECHNICAL, top_k=4, relevance_threshold=0.2, product_scope=False)
+    outcome = off.answer("my Netgear router: hold the RESET button", StubPredictor("Technical Support"))
+    assert outcome.status == "answered"

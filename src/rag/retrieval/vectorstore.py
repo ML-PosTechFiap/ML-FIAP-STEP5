@@ -24,6 +24,7 @@ with warnings.catch_warnings():
     from langchain_community.vectorstores import FAISS
     from langchain_community.vectorstores.utils import DistanceStrategy
 
+from src.guardrails.scope import manual_vocabulary
 from src.rag.chunking.splitter import split_documents
 from src.rag.evidence import evidence_score, identifiers, stems
 from src.rag.ingestion.loader import load_manuals
@@ -90,6 +91,16 @@ class ManualIndex:
         self.hybrid = hybrid
         if embeddings is not None:
             self._prepare_sentences(embeddings)
+
+    @property
+    def vocabulary(self) -> frozenset[str]:
+        """Lower-case words of the indexed manuals, for the product-scope guardrail."""
+        if not hasattr(self, "_vocabulary"):
+            self._vocabulary = manual_vocabulary(
+                self.store.docstore.search(self.store.index_to_docstore_id[position]).page_content
+                for position in range(self.chunk_count)
+            )
+        return self._vocabulary
 
     def _prepare_sentences(self, embeddings: Embeddings) -> None:
         """Embeds every sentence of every chunk once, and builds BM25 over the chunks."""

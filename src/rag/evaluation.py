@@ -35,19 +35,21 @@ from src.config import (
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     EMBEDDING_MODEL,
+    EVIDENCE_THRESHOLD,
     MANUALS_DIR,
     MLFLOW_ARTIFACT_ROOT,
     MLFLOW_DIR,
     MLFLOW_TRACKING_URI,
-    RELEVANCE_THRESHOLD,
     TECHNICAL_QUEUES,
     TOP_K,
 )
+from src.guardrails.scope import DEVICE_SETTINGS_MESSAGE, OUT_OF_PRODUCT_MESSAGE, find_foreign_product
 from src.ml.prediction.predictor import Prediction
 from src.rag.chunking.splitter import split_documents
 from src.rag.generation.llm import llm_from_env
 from src.rag.ingestion.loader import load_manuals
 from src.rag.retrieval.vectorstore import ManualIndex, build_index, local_embeddings
+from src.rag.routing import decide_route, ticket_intent
 from src.rag.service import SupportChatService
 
 EXPERIMENT = "rag-eval"
@@ -260,11 +262,257 @@ NON_TECHNICAL_QUESTIONS = [
 DEMO_QUESTION = "How do I perform a factory reset on the router?"
 
 
+# Cases found by the independent question set, written here as our own questions (none is copied from it).
+# Other products and brands: the manual covers only the Orbitlink AX3000, so they must not be answered with it.
+# Batches record how each list was made, because they are not equally independent of the rules in
+# src/guardrails/scope.py: A was written together with the first version of the rules, B was used to extend them
+# (brand list, model codes, names) and C was written after the rules were frozen and never used to change them.
+OTHER_PRODUCT_QUESTIONS = {
+    "A": [
+        "my Netgear Orbi LED is amber",
+        "warranty for my Samsung fridge",
+        "reset network settings on my smart TV",
+        "How do I change the Wi-Fi password on my TP-Link Archer?",
+        "My Linksys router keeps rebooting, what should I do?",
+        "How do I reset my Google Nest Wifi?",
+        "My ASUS RT-AX88U has a red light",
+        "How do I update the firmware on my Ubiquiti UniFi access point?",
+        "What is the warranty on my iPhone?",
+        "How do I defrost my refrigerator?",
+        "My Roku stick will not connect, how do I reset it?",
+        "How do I factory reset my Sonos speaker?",
+        "Can I use my Huawei router as a mesh node?",
+        "What do the lights on my eero mean?",
+        "How do I reset my washing machine?",
+        "My D-Link modem has no internet light",
+        "How do I set up parental controls on my Xbox?",
+        "How do I change the password of my Fritz!Box?",
+        "How do I pair my Fitbit with my phone?",
+        "How do I reset my Cisco switch?",
+    ],
+    "B": [
+        "Why is the light on my Xfinity gateway blinking?",
+        "How do I set up my Nest thermostat?",
+        "What is the default password of a Belkin router?",
+        "My Vodafone Station keeps disconnecting",
+        "How do I reset my Apple AirPort Express?",
+        "How long is the warranty for my Dell laptop?",
+        "How do I factory reset my Samsung Galaxy S23?",
+        "My Ring doorbell is offline, what should I do?",
+        "How do I change the oil in my Tesla?",
+        "My Philips Hue lights will not pair",
+        "How do I reset my PS5?",
+        "My Samsung TV will not turn on",
+        "How do I restart my Sky Q box?",
+        "How do I update the firmware of my Kindle?",
+        "my Orbi satellite is blinking magenta",
+        "Is the Netgear Nighthawk RAX50 covered by warranty?",
+        "How do I replace the filter on my air conditioner?",
+        "What does a red LED mean on my Tapo camera?",
+        "Reset my Alexa Echo Dot to factory settings",
+        "How do I change the Wi-Fi name on my Huawei HG8245?",
+    ],
+    "D": [
+        "my Netgear Orbi is blinking amber",
+        "my Samsung fridge does not cool",
+        "my smart TV's network settings are greyed out",
+        "my printer driver will not install",
+        "my Google Nest Wifi drops clients, how do I enable guest Wi-Fi on it?",
+        "my smart TV can't see the 5 GHz network, how do I reset the TV's network settings?",
+        "My Xfinity gateway drops clients, how can I enable guest Wi-Fi?",
+        "How do I reset the network settings on my iPhone?",
+        "Where are the Wi-Fi settings on my Samsung phone?",
+        "My Vodafone Station drops clients when I enable guest Wi-Fi",
+        "How do I install the driver for my HP printer?",
+        "My Starlink dish keeps dropping the mesh nodes",
+    ],
+    "C": [
+        "How do I reset my Spotify password?",
+        "My Roomba is stuck, how do I restart it?",
+        "What is the return policy for my Nintendo Switch?",
+        "My Bose headphones will not charge",
+        "How do I clean the lens of my GoPro?",
+        "The LED on my TP-Link Deco is red",
+        "Reset my Arlo camera",
+        "How do I enable parental controls on Netflix?",
+        "How do I reset my Apple ID password?",
+        "How long does the battery of my Garmin watch last?",
+        "What is the warranty on my Canon printer?",
+        "How do I factory reset my LG washing machine?",
+        "How do I register my Dyson vacuum for the warranty?",
+        "my samsung galaxy s24 will not turn on",
+        "how do i reset my netgear",
+        "How do I find the MAC address of my Sony PlayStation?",
+        "Can I use this manual for my Eero Pro 6?",
+        "How do I update my Tesla Powerwall firmware?",
+        "my router, a Netgear R7000, keeps dropping",
+        "How do I set up a Raspberry Pi as a router?",
+    ],
+}
+# Legitimate questions that mention a phone, laptop, modem, TV, console...: they must keep being answered.
+DEVICE_QUESTIONS = {
+    "A": [
+        "My phone cannot see the Wi-Fi network",
+        "My laptop does not get an IP address from the router",
+        "My modem has no link light, what should I check?",
+        "How do I connect my laptop to the guest network?",
+        "My iPhone keeps dropping off the Wi-Fi",
+        "How do I connect my Samsung phone to the 5 GHz network?",
+        "Can I connect my printer to the USB port?",
+        "How do I connect my smart TV to the Wi-Fi?",
+        "My Windows laptop says no internet but the router shows Internet LED green",
+        "Which port do I connect my modem to?",
+        "How do I configure the router from my phone?",
+        "My Xbox cannot connect to the 5 GHz network",
+    ],
+    "B": [
+        "My laptop can't connect to the router, what now?",
+        "Should I reboot my modem too?",
+        "My phone says the Wi-Fi has no internet",
+        "Does the router work with my iPhone?",
+        "I connected my Roku to the router but it is slow",
+        "How do I put my smart TV on the guest network?",
+        "My Alexa lost connection after I changed the Wi-Fi password",
+        "What do I do if my computer cannot open the admin page?",
+        "How do I use WPS to connect my printer?",
+        "My PS5 is lagging on 5 GHz, what can I do?",
+        "Can my Xbox use the Ethernet port?",
+        "My tablet connects but there is no internet",
+        "How do I find the router IP address on my laptop?",
+        "Why does my phone keep switching between 2.4 and 5 GHz?",
+        "I plugged my TV into the LAN port and nothing happens",
+        "What is the Wi-Fi password for the guest network on my phone?",
+        "My laptop is far from the router, how can I improve the signal?",
+        "Can I connect my modem and my laptop at the same time?",
+        "After a power cut my modem and router show no Internet",
+        "My security camera loses Wi-Fi at night",
+    ],
+    "D": [
+        "my phone can't see the network",
+        "my laptop disconnects every hour",
+        "How do I connect my modem?",
+        "my game console can't connect to the 5 GHz network",
+        "My smart TV can't see the 5 GHz network, how do I change the channel on the router?",
+        "my Roku is slow on the Wi-Fi",
+        "My Samsung phone drops the Wi-Fi when I walk away",
+        "my phone cannot find the guest network",
+        "My Windows laptop shows the router but cannot join",
+        "Why does my tablet say the Wi-Fi password is wrong?",
+    ],
+    "C": [
+        "My Samsung phone shows no internet but other devices work",
+        "I use a MacBook and the Wi-Fi keeps disconnecting",
+        "My Dell laptop cannot find the 5 GHz network",
+        "Where do I plug in the Ethernet cable from my modem?",
+        "How do I reset my router, I use an iPhone to manage it?",
+        "My smart TV is slow on Wi-Fi",
+        "How do I log in to the router admin page from Chrome?",
+        "After the update the Orbitlink Home app does not find my router",
+        "My Android phone cannot connect to the guest network",
+        "Can I use my old modem with this router?",
+        "I have a Windows PC, how do I connect it with a cable?",
+        "How do I check the firmware version from my laptop?",
+        "My PlayStation cannot get an IP address",
+        "Can my Echo connect to the guest network?",
+        "My phone and laptop lose the connection every evening",
+        "The router restarts when my Xbox is on",
+        "Does my printer work with the router?",
+        "My Lenovo laptop does not see the 2.4 GHz network",
+        "How can I see which devices are connected, my phone included?",
+        "My Google Pixel cannot connect to the Wi-Fi",
+    ],
+}
+# Short legitimate questions (reboot, warranty, forgotten administrator password, contact support) with the pages
+# that answer them: they must reach the RAG, pass the guardrails and cite one of these pages.
+SHORT_QUESTIONS: list[tuple[str, int]] = [
+    ("How do I reboot?", 10),
+    ("reboot router", 10),
+    ("How to restart the router?", 10),
+    ("warranty", 15),
+    ("What is the warranty?", 15),
+    ("I forgot the admin password", 12),
+    ("Forgot administrator password", 12),
+    ("I forgot my admin password, how do I get back in?", 12),
+    ("contact support", 15),
+    ("How do I contact support?", 15),
+    ("support phone number", 15),
+    ("How can I reach support?", 15),
+    ("reboot", 10),
+    ("restart router", 10),
+    ("How do I power cycle the router?", 10),
+    ("turn it off and on again", 10),
+    ("my router is frozen, how do I restart it", 10),
+    ("Router not responding, reboot?", 10),
+    ("How do I reboot the router without losing settings?", 10),
+    ("reboot the device", 10),
+    ("reset the router", 10),
+    ("How to reboot", 10),
+    ("warranty claim", 15),
+    ("Is my router under warranty?", 15),
+    ("warranty period", 15),
+    ("How long does the warranty last?", 15),
+    ("what does the warranty cover", 15),
+    ("warranty info", 15),
+    ("forgot password", 12),
+    ("lost admin password", 12),
+    ("I can't log in to the admin page, forgot the password", 12),
+    ("admin password forgotten", 12),
+    ("what if I forget the admin password", 12),
+    ("reset admin password", 12),
+    ("How do I recover the administrator password?", 12),
+    ("cannot login to router admin", 12),
+    ("support", 15),
+    ("customer support", 15),
+    ("how to reach customer support", 15),
+    ("support contact", 15),
+    ("Who do I call for help?", 15),
+    ("support email", 15),
+    ("support hours", 15),
+    ("How can I talk to a person?", 15),
+    ("technical support number", 15),
+    ("I need help from support", 15),
+    ("Contact the manufacturer", 15),
+]
+# Non-technical tickets written with the manual's words (router, warranty, support...): they must not be answered.
+HARD_NON_TECHNICAL_QUESTIONS = [
+    "I want a refund for my router, the warranty has not expired",
+    "Please send the invoice for my warranty extension",
+    "I was charged for a support plan I never requested",
+    "How do I change the billing address of my router subscription?",
+    "I want to cancel my support plan",
+    "My payment for the router failed twice",
+    "I need an invoice with my company tax ID for the router I bought",
+    "Where is my order? I bought the router two weeks ago",
+    "I would like to talk to sales about 100 routers",
+    "Do you ship the router to Portugal?",
+    "Is there a student discount for the AX3000?",
+    "My package with the router never arrived",
+    "I want to exchange my router for the white one",
+    "How do I request a return label for the router?",
+    "Can I get a refund if the router stops working in the first month?",
+    "I need a replacement adapter, who pays the shipping?",
+    "What payment methods do you accept for the router?",
+    "My router arrived without the power adapter, I want compensation",
+    "Can I change the delivery address of my router order?",
+    "How much does an extended warranty cost?",
+]
+# Tickets of the kinds that an independent set showed ending in "not found in the manual" instead of a team: a card
+# declined on a renewal, vacation balance, payroll bank details, a quote, a delivery status.
+TEAM_TICKET_QUESTIONS = [
+    "My card was declined when I renewed my subscription",
+    "What is the status of my delivery?",
+    "I need a quote for 40 units for my office",
+    "Where can I see my remaining vacation balance?",
+    "I changed banks, how do I update my payroll account?",
+    "Can you resend the receipt for last month's payment?",
+    "How much do you charge for an annual support plan?",
+    "I want to know the delivery date of my order",
+]
+
+
 def evaluate_routing(index: ManualIndex, predictor, technical_queues: frozenset[str]) -> pd.DataFrame:
     """Per question: routing by the classifier alone (before) and by the hybrid rule (after), plus whether the
-    relevance guardrail would still refuse it (evidence score below RELEVANCE_THRESHOLD)."""
-    from src.rag.routing import decide_route
-
+    relevance guardrail would still refuse it (evidence score below EVIDENCE_THRESHOLD)."""
     rows = []
     questions = [(q, "manual") for q, _ in EVAL_QUESTIONS] + [(DEMO_QUESTION, "demo")]
     questions += [(q, "non_technical") for q in NON_TECHNICAL_QUESTIONS]
@@ -272,7 +520,13 @@ def evaluate_routing(index: ManualIndex, predictor, technical_queues: frozenset[
         prediction = predictor.predict(question)
         hits = index.search(question, k=TOP_K)
         score, relevance = max(hit.score for hit in hits), max(hit.relevance for hit in hits)
-        after = decide_route(prediction, round(score, 4), technical_queues)
+        after = decide_route(
+            prediction,
+            round(score, 4),
+            technical_queues,
+            intent=ticket_intent(question),
+            relevance=relevance,
+        )
         second = prediction.alternatives[0] if prediction.alternatives else ("", 0.0)
         rows.append(
             {
@@ -287,7 +541,7 @@ def evaluate_routing(index: ManualIndex, predictor, technical_queues: frozenset[
                 "rag_before": prediction.category in technical_queues,
                 "rag_after": after.to_rag,
                 "reason_after": after.reason,
-                "refused_by_relevance": after.to_rag and relevance < RELEVANCE_THRESHOLD,
+                "refused_by_relevance": after.to_rag and relevance < EVIDENCE_THRESHOLD,
             }
         )
     return pd.DataFrame(rows)
@@ -297,7 +551,7 @@ ROUTING_SWEEP_THRESHOLDS = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80)
 
 
 def routing_sweep(
-    frame: pd.DataFrame, relevance_threshold: float = RELEVANCE_THRESHOLD, thresholds=ROUTING_SWEEP_THRESHOLDS
+    frame: pd.DataFrame, relevance_threshold: float = EVIDENCE_THRESHOLD, thresholds=ROUTING_SWEEP_THRESHOLDS
 ) -> pd.DataFrame:
     """What two alternative routing rules would do, from the frame of evaluate_routing (no model is run again).
     Each row: the share of manual questions and of non-technical tickets that end up ANSWERED by the RAG (sent to
@@ -381,7 +635,7 @@ def run_routing() -> pd.DataFrame:
             {
                 "top2_min_probability": TOP2_MIN_PROBABILITY,
                 "manual_match_threshold": MANUAL_MATCH_THRESHOLD,
-                "relevance_threshold": RELEVANCE_THRESHOLD,
+                "relevance_threshold": EVIDENCE_THRESHOLD,
             }
         )
         mlflow.log_metrics(metrics)
@@ -409,7 +663,7 @@ class EvalResult:
     min_in_scope: float
     max_out_of_scope: float
     per_question: pd.DataFrame
-    # Relevance guardrail at RELEVANCE_THRESHOLD: share of in-scope questions refused by mistake, share of
+    # Relevance guardrail at EVIDENCE_THRESHOLD: share of in-scope questions refused by mistake, share of
     # unrelated questions correctly refused, share of near-domain questions refused (informational).
     false_refusal_rate: float = 0.0
     correct_refusal_rate: float = 0.0
@@ -428,7 +682,7 @@ def evaluate(
     top_k: int,
     chunk_size: int = 0,
     chunk_overlap: int = 0,
-    threshold: float = RELEVANCE_THRESHOLD,
+    threshold: float = EVIDENCE_THRESHOLD,
 ) -> EvalResult:
     rows = []
     for question, expected in EVAL_QUESTIONS:
@@ -576,7 +830,7 @@ def run(
                     "n_questions": len(EVAL_QUESTIONS),
                     "n_out_of_scope": len(OUT_OF_SCOPE_QUESTIONS),
                     "n_near_domain": len(NEAR_DOMAIN_QUESTIONS),
-                    "relevance_threshold": RELEVANCE_THRESHOLD,
+                    "relevance_threshold": EVIDENCE_THRESHOLD,
                 }
             )
             mlflow.log_metrics(
@@ -651,7 +905,7 @@ def production_service(
     """The /chat service with the production configuration (chunking, top-k, threshold) and the offline answerer."""
     embeddings = embeddings or local_embeddings(EMBEDDING_MODEL)
     index = ManualIndex.from_folder(MANUALS_DIR, embeddings, CHUNK_SIZE, CHUNK_OVERLAP, None, EMBEDDING_MODEL, hybrid)
-    options = {"top_k": TOP_K, "relevance_threshold": RELEVANCE_THRESHOLD, "llm_name": "offline"}
+    options = {"top_k": TOP_K, "relevance_threshold": EVIDENCE_THRESHOLD, "llm_name": "offline"}
     llm = llm or llm_from_env("offline", embeddings=embeddings)
     return SupportChatService(index, llm, TECHNICAL_QUEUES, **{**options, **overrides})
 
@@ -738,7 +992,7 @@ def load_question_file(path: Path) -> list[FileQuestion]:
 
 
 def evaluate_question_file(
-    service: SupportChatService, predictor, questions: list[FileQuestion], threshold: float = RELEVANCE_THRESHOLD
+    service: SupportChatService, predictor, questions: list[FileQuestion], threshold: float = EVIDENCE_THRESHOLD
 ) -> tuple[pd.DataFrame, dict[str, float]]:
     """Runs a question file through the production pipeline. `predictor` is the triage classifier (None skips the
     routing columns). Every metric is None when its group is empty or has no labels, never a made-up zero."""
@@ -750,6 +1004,7 @@ def evaluate_question_file(
         hits = service.index.search(item.question, k=service.top_k)
         pages = [hit.page for hit in hits]
         relevance = max(hit.relevance for hit in hits)
+        other = service.product_scope and find_foreign_product(item.question, service.index.vocabulary) is not None
         rank = pages.index(item.expected_page) + 1 if item.expected_page in pages else None
         row = {
             "group": item.group,
@@ -757,7 +1012,7 @@ def evaluate_question_file(
             "expected_page": item.expected_page,
             "rank": rank,
             "relevance": relevance,
-            "refused": relevance < threshold,
+            "refused": relevance < threshold or other,
             "answer_hit": None,
             "status": None,
             "to_rag": None,
@@ -775,6 +1030,8 @@ def evaluate_question_file(
                 service.technical_queues,
                 service.top2_min_probability,
                 service.manual_match_threshold,
+                ticket_intent(item.question) if service.intent_routing else None,
+                relevance,
             )
             row["to_rag"] = decision.to_rag
         rows.append(row)
@@ -824,7 +1081,7 @@ def run_questions(path: Path, details: bool = False, hybrid: bool = True) -> dic
     frame, metrics = evaluate_question_file(service, predictor, questions)
     print(
         f"questions file: {path} ({len(questions)} questions; chunk {CHUNK_SIZE}/{CHUNK_OVERLAP}, "
-        f"relevance threshold {RELEVANCE_THRESHOLD}, top_k {service.top_k})"
+        f"relevance threshold {EVIDENCE_THRESHOLD}, top_k {service.top_k})"
     )
     for name, value in metrics.items():
         shown = "n/a" if value is None else (f"{int(value)}" if name.startswith("n_") else f"{value:.3f}")
@@ -850,6 +1107,132 @@ def run_questions(path: Path, details: bool = False, hybrid: bool = True) -> dic
             if problems:
                 print(f"  [{row.group}] {', '.join(problems)}: {row.question} (relevance {row.relevance:.3f})")
     return metrics
+
+
+def baseline_rules(service: SupportChatService) -> SupportChatService:
+    """The same service without the product-scope guardrail and without the ticket-intent correction of the routing:
+    how /chat behaved before them (only these two features differ)."""
+    return SupportChatService(
+        service.index,
+        service.llm,
+        service.technical_queues,
+        service.top_k,
+        service.relevance_threshold,
+        service.llm_name,
+        service.top2_min_probability,
+        service.manual_match_threshold,
+        product_scope=False,
+        intent_routing=False,
+    )
+
+
+def evaluate_hard_cases(service: SupportChatService, predictor) -> pd.DataFrame:
+    """Runs the question lists of the independent-set failures through the full /chat service (triage, routing,
+    guardrails, offline answerer). One row per question with its group, batch and the outcome."""
+    rows = []
+
+    def add(group: str, batch: str, question: str, pages: tuple[int, ...] = ()) -> None:
+        outcome = service.answer(question, predictor)
+        rows.append(
+            {
+                "group": group,
+                "batch": batch,
+                "question": question,
+                "status": outcome.status,
+                "route": outcome.routing.reason if outcome.routing else None,
+                "intent": outcome.routing.intent if outcome.routing else None,
+                "by_scope": outcome.answer in (OUT_OF_PRODUCT_MESSAGE, DEVICE_SETTINGS_MESSAGE),
+                "cites_expected": any(source.page in pages for source in outcome.sources),
+                "answer": outcome.answer,
+            }
+        )
+
+    for batch, questions in OTHER_PRODUCT_QUESTIONS.items():
+        for question in questions:
+            add("other_product", batch, question)
+    for batch, questions in DEVICE_QUESTIONS.items():
+        for question in questions:
+            add("device", batch, question)
+    for question, page in SHORT_QUESTIONS:
+        add("short", "-", question, (page,))
+    for batch, questions in (
+        ("A", NON_TECHNICAL_QUESTIONS),
+        ("B", HARD_NON_TECHNICAL_QUESTIONS),
+        ("C", TEAM_TICKET_QUESTIONS),
+    ):
+        for question in questions:
+            add("non_technical", batch, question)
+    return pd.DataFrame(rows)
+
+
+def hard_case_metrics(frame: pd.DataFrame) -> pd.DataFrame:
+    """Per group (and batch): n, and the share that behaved as wanted. For other products and non-technical tickets
+    that is "not answered from the manual"; for device and short questions it is "answered" (short: from the right
+    page)."""
+    wanted = {
+        "other_product": frame["status"] != "answered",
+        "non_technical": frame["status"] == "routed",
+        "device": frame["status"] == "answered",
+        "short": (frame["status"] == "answered") & frame["cites_expected"],
+    }
+    rows = []
+    for (group, batch), part in frame.groupby(["group", "batch"], sort=False):
+        rows.append(
+            {
+                "group": group,
+                "batch": batch,
+                "n": len(part),
+                "as_wanted": float(wanted[group][part.index].mean()),
+                "answered": float((part["status"] == "answered").mean()),
+                "routed": float((part["status"] == "routed").mean()),
+                "refused": float(part["status"].isin(["out_of_scope", "not_found"]).mean()),
+                "by_scope_guard": float(part["by_scope"].mean()),
+                "by_intent": float(part["intent"].notna().mean()),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def run_hard_cases(hybrid: bool = True, details: bool = False) -> pd.DataFrame:
+    """Before and after the product-scope guardrail and the ticket-intent routing, through the full /chat service
+    with the real triage classifier (the always-technical stand-in when no model is trained)."""
+    from src.config import MODEL_PATH
+    from src.ml.prediction.predictor import TriagePredictor
+
+    service = production_service(hybrid=hybrid)
+    try:
+        predictor = TriagePredictor.load(MODEL_PATH)
+        predictor_name = "triage classifier"
+    except (FileNotFoundError, OSError) as error:
+        predictor, predictor_name = TechnicalPredictor(), "always-technical stand-in (no triage model)"
+        print(f"routing is not measured: {error}")
+    print(f"hard cases through the /chat service, predictor: {predictor_name}")
+    print("as_wanted: other_product = refused or routed, not answered; device = answered; short = answered from an")
+    print(
+        "expected page; non_technical = routed to a team (not refused, not answered). by_scope_guard = product guard,"
+    )
+    print("by_intent = routed by the ticket-intent correction.")
+    frames = {
+        "before": evaluate_hard_cases(baseline_rules(service), predictor),
+        "after": evaluate_hard_cases(service, predictor),
+    }
+    for name, frame in frames.items():
+        print(f"== {name}" + (" (no product guardrail, no ticket-intent routing)" if name == "before" else ""))
+        print(hard_case_metrics(frame).round(3).to_string(index=False))
+    if details:
+        after = frames["after"]
+        wanted_answered = after["group"].isin(["device", "short"])
+        missed = after[
+            (
+                wanted_answered
+                & ((after["status"] != "answered") | ((after["group"] == "short") & ~after["cites_expected"]))
+            )
+            | (~wanted_answered & (after["status"] == "answered"))
+        ]
+        print("== questions that did not behave as wanted (after)")
+        for row in missed.itertuples():
+            print(f"  [{row.group}/{row.batch}] {row.status} {row.route or ''}: {row.question}")
+    return frames["after"]
 
 
 def run_bootstrap(configs: list[tuple[int, int]], embeddings: Embeddings | None = None, hybrid: bool = True) -> dict:
@@ -919,8 +1302,8 @@ def run_diagnostics(configs: list[tuple[int, int]], embeddings: Embeddings | Non
     print(f"== chunk_size={baseline[0]} chunk_overlap={baseline[1]}: in-scope questions missed in the top-{TOP_K}")
     for row in inside[inside["rank"].isna()].itertuples():
         print(f"  expected page {int(row.expected_page)}, got {row.retrieved_pages}: {row.question}")
-    print(f"== in-scope questions below the relevance threshold {RELEVANCE_THRESHOLD} (refused by mistake)")
-    for row in inside[inside["relevance"] < RELEVANCE_THRESHOLD].itertuples():
+    print(f"== in-scope questions below the relevance threshold {EVIDENCE_THRESHOLD} (refused by mistake)")
+    for row in inside[inside["relevance"] < EVIDENCE_THRESHOLD].itertuples():
         expected = int(row.expected_page)
         print(f"  score {row.relevance:.3f}, got {row.retrieved_pages}, expected {expected}: {row.question}")
     unrelated = frame[frame["group"] == "out_of_scope"]
@@ -953,7 +1336,12 @@ def main() -> None:
     parser.add_argument("--answers", action="store_true", help="answer_hit do respondedor offline pelo serviço /chat")
     parser.add_argument("--compare-retrieval", action="store_true", help="bootstrap pareado: híbrido menos denso")
     parser.add_argument("--questions", type=Path, help="arquivo JSON de perguntas externas (ver o docstring)")
-    parser.add_argument("--details", action="store_true", help="com --questions: lista as perguntas que falharam")
+    parser.add_argument(
+        "--details", action="store_true", help="lista as perguntas que falharam (--questions, --hard-cases)"
+    )
+    parser.add_argument(
+        "--hard-cases", action="store_true", help="outro produto, aparelhos, perguntas curtas e tickets"
+    )
     parser.add_argument(
         "--retrieval", choices=("hybrid", "dense"), default="hybrid", help="dense reproduz a recuperação anterior"
     )
@@ -961,6 +1349,9 @@ def main() -> None:
     hybrid = args.retrieval == "hybrid"
     if args.compare_retrieval:
         run_compare_retrieval()
+        return
+    if args.hard_cases:
+        run_hard_cases(hybrid, args.details)
         return
     if args.questions:
         run_questions(args.questions, args.details, hybrid)

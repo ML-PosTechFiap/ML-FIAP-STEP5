@@ -4,7 +4,9 @@ Every path is absolute, resolved from the repository root, so commands work from
 Settings that change between environments can be overridden with environment variables.
 """
 
+import logging
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -77,7 +79,22 @@ TOP_K = int(os.getenv("RAG_TOP_K", "4"))
 # whole chunks, whose 0.30 threshold refused 10.8% of the in-scope questions of the 65-question set. On the 65 + 20
 # questions, 0.45 refuses 3.1% of the in-scope ones and 90% of the unrelated ones; 0.50 would refuse 7.7% and 95%
 # (README, "Avaliação do retrieval", `--diagnostics`). The unrelated set is small: this is a trade-off, not a margin.
-RELEVANCE_THRESHOLD = float(os.getenv("RAG_RELEVANCE_THRESHOLD", "0.45"))
+DEPRECATED_THRESHOLD_VARIABLE = "RAG_RELEVANCE_THRESHOLD"
+
+
+def evidence_threshold(environ: Mapping[str, str] = os.environ) -> float:
+    """RAG_EVIDENCE_THRESHOLD (default 0.45). The old RAG_RELEVANCE_THRESHOLD was a chunk cosine (default 0.30) and
+    means something else now, so its value is ignored, with a warning, instead of being applied to the new score."""
+    if DEPRECATED_THRESHOLD_VARIABLE in environ:
+        logging.getLogger("support_copilot.config").warning(
+            "%s is deprecated and ignored: it was the cosine of a whole chunk (default 0.30), and the guardrail now "
+            "uses the evidence score of the best sentence. Set RAG_EVIDENCE_THRESHOLD (default 0.45) instead.",
+            DEPRECATED_THRESHOLD_VARIABLE,
+        )
+    return float(environ.get("RAG_EVIDENCE_THRESHOLD", "0.45"))
+
+
+EVIDENCE_THRESHOLD = evidence_threshold()
 
 # LLM: provider and model by environment variable; keys only from the environment (.env, never in git).
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").lower()

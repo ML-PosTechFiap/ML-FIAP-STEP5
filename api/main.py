@@ -20,9 +20,9 @@ from src.config import (
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     EMBEDDING_MODEL,
+    EVIDENCE_THRESHOLD,
     MANUALS_DIR,
     MODEL_PATH,
-    RELEVANCE_THRESHOLD,
     TECHNICAL_QUEUES,
     TOP_K,
     VECTORSTORE_DIR,
@@ -52,7 +52,7 @@ def default_chat_service() -> SupportChatService:
         llm=llm_from_env(embeddings=embeddings),
         technical_queues=TECHNICAL_QUEUES,
         top_k=TOP_K,
-        relevance_threshold=RELEVANCE_THRESHOLD,
+        relevance_threshold=EVIDENCE_THRESHOLD,
         llm_name=describe(),
     )
 

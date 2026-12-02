@@ -303,3 +303,75 @@ def test_routing_sweep_on_a_known_frame():
     # evidence >= 0.7 sends row 0 (already routed) and the second non-technical ticket (0.9) to the RAG
     on_evidence = sweep.loc[("manual_match_on_evidence", 0.7)]
     assert on_evidence["manual_answered"] == 0.5 and on_evidence["non_technical_answered"] == 1.0
+
+
+def test_hard_case_metrics_on_a_known_frame():
+    import pandas as pd
+
+    from src.rag.evaluation import hard_case_metrics
+
+    def row(group, batch, status, cites=False, by_scope=False, intent=None):
+        return {
+            "group": group,
+            "batch": batch,
+            "status": status,
+            "cites_expected": cites,
+            "by_scope": by_scope,
+            "intent": intent,
+        }
+
+    frame = pd.DataFrame(
+        [
+            row("other_product", "A", "out_of_scope", by_scope=True),
+            row("other_product", "A", "answered"),
+            row("other_product", "A", "routed"),
+            row("other_product", "A", "out_of_scope"),
+            row("device", "A", "answered"),
+            row("device", "A", "out_of_scope"),
+            row("short", "-", "answered", cites=True),
+            row("short", "-", "answered", cites=False),
+            row("short", "-", "routed"),
+            row("non_technical", "B", "routed", intent="Billing and Payments"),
+            row("non_technical", "B", "out_of_scope"),
+            row("non_technical", "B", "answered"),
+            row("non_technical", "B", "routed"),
+        ]
+    )
+    metrics = hard_case_metrics(frame).set_index(["group", "batch"])
+    other = metrics.loc[("other_product", "A")]
+    assert (other["n"], other["as_wanted"], other["answered"], other["routed"], other["refused"]) == (
+        4,
+        0.75,
+        0.25,
+        0.25,
+        0.5,
+    )
+    assert other["by_scope_guard"] == 0.25
+    assert metrics.loc[("device", "A")]["as_wanted"] == 0.5
+    # a short question counts only when it is answered from an expected page
+    assert metrics.loc[("short", "-")]["as_wanted"] == 1 / 3 and metrics.loc[("short", "-")]["answered"] == 2 / 3
+    # a ticket counts when it is routed to a team (not refused as "not found", not answered from the manual)
+    tickets = metrics.loc[("non_technical", "B")]
+    assert tickets["as_wanted"] == 0.5 and tickets["by_intent"] == 0.25 and tickets["refused"] == 0.25
+
+
+def test_hard_case_lists_are_clean():
+    from src.rag.evaluation import (
+        DEVICE_QUESTIONS,
+        EVAL_QUESTIONS,
+        HARD_NON_TECHNICAL_QUESTIONS,
+        NON_TECHNICAL_QUESTIONS,
+        OTHER_PRODUCT_QUESTIONS,
+        SHORT_QUESTIONS,
+        TEAM_TICKET_QUESTIONS,
+    )
+
+    everything = [q for batch in OTHER_PRODUCT_QUESTIONS.values() for q in batch]
+    everything += [q for batch in DEVICE_QUESTIONS.values() for q in batch]
+    everything += [q for q, _ in SHORT_QUESTIONS] + HARD_NON_TECHNICAL_QUESTIONS + TEAM_TICKET_QUESTIONS
+    assert len(everything) == len(set(everything)), "a question is in two lists"
+    assert not set(everything) & ({q for q, _ in EVAL_QUESTIONS} | set(NON_TECHNICAL_QUESTIONS))
+    assert {batch: len(qs) for batch, qs in OTHER_PRODUCT_QUESTIONS.items()} == {"A": 20, "B": 20, "D": 12, "C": 20}
+    assert {batch: len(qs) for batch, qs in DEVICE_QUESTIONS.items()} == {"A": 12, "B": 20, "D": 10, "C": 20}
+    assert len(SHORT_QUESTIONS) == 47 and len(HARD_NON_TECHNICAL_QUESTIONS) == 20 and len(TEAM_TICKET_QUESTIONS) == 8
+    assert all(1 <= page <= 15 for _, page in SHORT_QUESTIONS)

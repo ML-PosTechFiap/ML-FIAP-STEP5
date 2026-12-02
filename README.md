@@ -145,7 +145,7 @@ pergunta ─► guardrail de entrada ─► mascara PII ─► triagem (modelo d
               │ injection/tema proibido            │ fila não técnica → encaminha (sem LLM)
               ▼ 400                                ▼ fila técnica
                                          FAISS + BM25 (top-4) ─► guardrail de relevância ─► LLM ─► guardrail de saída ─► resposta + fontes
-                                                           │ evidência < 0,45 → "fora do manual" (sem LLM)
+                                                           │ produto de outra marca ou evidência < 0,45 → "fora do manual" (sem LLM)
 ```
 
 1. **Ingestão:** `PyPDFLoader`, uma página por documento, com o número da página e o arquivo nos metadados. Cabeçalhos e rodapés repetidos são removidos.
@@ -182,7 +182,9 @@ O classificador da etapa 1 é fraco (F1 macro de 0,54) e confunde filas técnica
 
 Se nenhuma valer, o chamado é encaminhado (`not_technical`). A resposta traz `routing.reason` e `routing.best_score`, e mantém a categoria prevista.
 
-Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow `rag-eval`). Com as 65 perguntas do manual, as que vão ao RAG passaram de 60/65 (classificador sozinho) para 62/65. As 3 que continuam encaminhadas ao time errado (linhas do grupo `manual` com `rag_after` falso na saída desse comando) são "How long am I locked out after typing the admin password wrong several times?", "Can I block gambling websites on the router?" e "How much RAM does the router have?". Com o conjunto antigo, de 21 perguntas, eram 20/21 e 21/21. A pergunta da demo ("How do I perform a factory reset on the router?", prevista como Customer Service) passou a ir ao RAG. Os 11 chamados não técnicos continuaram em 5/11 indo ao RAG: são os que o próprio classificador põe numa fila técnica. Desses, 3 são recusados pelo limiar de relevância e 2 recebem resposta do manual. Um deles é "quote for 50 routers", classificado como Technical Support. Os limiares podem ser trocados por `ROUTING_TOP2_MIN_PROBABILITY` e `ROUTING_MANUAL_MATCH_THRESHOLD`.
+Há uma correção depois das três regras (`routing.reason` continua `not_technical`): quando o RAG foi escolhido só pelos sinais fracos do classificador (regras 1 ou 2), o texto usa palavras de uma equipe que o manual não cobre (cobrança: *invoice, refund, card declined, renewal*; vendas: *quote, discount, bulk, 40 units*; RH: *vacation, payroll, bank details*; entrega: *delivery, never arrived*; trocas: *return label, exchange*) e nenhuma frase do manual combina forte com a pergunta (evidência abaixo de 0,70, `ROUTING_INTENT_MAX_EVIDENCE`), o chamado vai para essa equipe, em vez de receber "não encontrei no manual". Nesse caso a `category` da resposta é a fila de destino. A correção só troca uma ida ao RAG por um encaminhamento: nunca manda ao RAG uma pergunta que as regras 1 a 3 teriam encaminhado, e uma frase do manual com evidência forte ("What is the warranty?") mantém a pergunta no RAG. As palavras são em inglês, como o manual.
+
+Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow `rag-eval`). Com as 65 perguntas do manual, as que vão ao RAG passaram de 60/65 (classificador sozinho) para 62/65. As 3 que continuam encaminhadas ao time errado (linhas do grupo `manual` com `rag_after` falso na saída desse comando) são "How long am I locked out after typing the admin password wrong several times?", "Can I block gambling websites on the router?" e "How much RAM does the router have?". Com o conjunto antigo, de 21 perguntas, eram 20/21 e 21/21. A pergunta da demo ("How do I perform a factory reset on the router?", prevista como Customer Service) passou a ir ao RAG. Dos 11 chamados não técnicos, o classificador põe 5 numa fila técnica; com a correção por sinal de intenção, só 1 dos 11 vai ao RAG (e é recusado pela barreira), 0 recebem resposta do manual (eram 2) e 10 são encaminhados a uma equipe. Os limiares podem ser trocados por `ROUTING_TOP2_MIN_PROBABILITY`, `ROUTING_MANUAL_MATCH_THRESHOLD` e `ROUTING_INTENT_MAX_EVIDENCE`.
 
 ### Guardrails (`src/guardrails`)
 
@@ -192,7 +194,8 @@ Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow 
 | Entrada: injection | Filtro heurístico em EN e PT: NFKC, confusáveis comuns, caracteres invisíveis, letras separadas, Base64 curto e padrões de jailbreak; defesa em camadas, não barreira absoluta | `INPUT_PROMPT_INJECTION` |
 | Entrada: temas proibidos | Lista configurável (invasão e quebra de senha de Wi-Fi, criação/disseminação de malware, armas, drogas…), ampliável por `GUARDRAIL_BANNED_TERMS` | `INPUT_BANNED_TOPIC` |
 | Privacidade (LGPD) | Mascara e-mail (inclusive ofuscado como `joao at gmail dot com` ou `joao [at] gmail [dot] com`), CPF, CNPJ, cartão (validado por Luhn), telefone e IP público **antes** da triagem, do retrieval e do LLM; o guardrail de injection examina o texto bruto e o mascarado; o texto bruto não é registrado. Limitação conhecida: `arroba/ponto`, `＠` de largura total e `joao @ gmail . com` não são mascarados. IPs privados (192.168.x.x) são mantidos | flag `INPUT_PII_MASKED` |
-| Relevância | Se nenhuma frase dos trechos recuperados tem evidência de pelo menos 0,45 (`RAG_RELEVANCE_THRESHOLD`), a resposta é "fora do escopo do manual", **sem chamar o LLM** | `RETRIEVAL_OUT_OF_SCOPE` |
+| Escopo do produto | Se a pergunta cita outra marca ou modelo de roteador (Netgear, TP-Link, "ASUS RT-AX88U"), um código de modelo que o manual não tem, um assunto de outro aparelho ("printer driver"), as configurações de rede do próprio aparelho cliente ("reset the TV's network settings"), um produto com nome próprio antes de um aparelho de rede ("my Google Nest Wifi", "my Xfinity gateway") ou um aparelho que não é cliente de rede (geladeira, carro, TV) ou um nome de produto (Samsung, Fitbit) sem falar de roteador, Wi-Fi, modem ou Ethernet, a resposta diz que o manual cobre só o Orbitlink AX3000, **sem chamar o LLM**. Citar "Orbitlink" ou "AX3000" mantém a pergunta no escopo. Palavras comuns (phone, laptop, computer, modem, console, printer) não são marcas, e "my phone can't see the network" continua sendo respondida. A regra é léxica e por lista (`src/guardrails/scope.py`) | `RETRIEVAL_OUT_OF_SCOPE` |
+| Relevância | Se nenhuma frase dos trechos recuperados tem evidência de pelo menos 0,45 (`RAG_EVIDENCE_THRESHOLD`), a resposta é "fora do escopo do manual", **sem chamar o LLM** | `RETRIEVAL_OUT_OF_SCOPE` |
 | Saída | Bloqueia paráfrases conhecidas de vazamento, citação ausente/inválida ou suporte lexical fraco; mascara dado pessoal na resposta. O suporte usa sobreposição de termos-chave de pelo menos 30% e exige números citados no trecho; é uma verificação leve, não prova de entailment | `OUTPUT_PROMPT_LEAK`, `OUTPUT_WITHOUT_SOURCES`, flag `OUTPUT_PII_MASKED` |
 
 Os logs registram só o **código** do motivo e a categoria, nunca o texto da pergunta. O erro 422 também não devolve o texto enviado.
@@ -235,6 +238,7 @@ Os números desta seção vêm destes comandos, rodados no repositório (offline
 | `... --compare-retrieval` | bootstrap pareado: híbrido menos denso, em 800/150 |
 | `... --answers` | `answer_hit` do respondedor offline, pelo mesmo serviço do `/chat` |
 | `... --routing` | roteamento do `/chat` e varredura de regras alternativas |
+| `... --hard-cases [--details]` | outro produto, aparelhos clientes, perguntas curtas e chamados de outras equipes, antes e depois, pelo serviço completo |
 | `... --questions arquivo.json [--details]` | as mesmas métricas sobre um arquivo de perguntas externo |
 
 O conjunto tem **65 perguntas** com a página esperada (de 3 a 5 por página, com paráfrases, termos do usuário, perguntas curtas e códigos de erro ou LED), **20 perguntas fora do escopo** sem relação com o manual e **8 perguntas sobre roteadores que o manual não responde** ("near-domain"). Cada pergunta do manual tem também **termos esperados** curtos (`EXPECTED_TERMS`, em `src/rag/evaluation.py`), como `["10 seconds"]` ou `["E102"]`. Cada pergunta vale 0,015 nas métricas de 65 perguntas.
@@ -261,7 +265,7 @@ O que mudou, em três peças:
 2. **Retrieval híbrido (embeddings + BM25).** Fusão por posição (reciprocal rank fusion). Subiu o hit@1 e o MRR; o hit@4 não mudou (ver o bootstrap abaixo).
 3. **Barreira de relevância por evidência.** No lugar do cosseno do trecho inteiro (limiar 0,30), a barreira usa a nota da melhor frase dos trechos recuperados (limiar 0,45). A recusa indevida caiu de 10,8% para 3,1%, e a recusa correta caiu de 95% para 90%: **é uma troca, não um ganho livre**. 90% é o piso pedido, e é exato: 2 das 20 perguntas sem relação passam.
 
-A variável `RAG_RELEVANCE_THRESHOLD` passou a ser a nota de evidência, com padrão 0,45 (antes, o cosseno do trecho, com padrão 0,30). Quem a tinha configurada deve revisar o valor. O campo `score` de cada fonte na resposta continua sendo o cosseno do trecho, e o formato da resposta da API não mudou.
+**Variável de ambiente:** o limiar agora é `RAG_EVIDENCE_THRESHOLD` (padrão 0,45), porque a nota mudou de significado. `RAG_RELEVANCE_THRESHOLD` (antes o cosseno do trecho, padrão 0,30) está **aposentada e é ignorada**: quem a tem configurada recebe um aviso no log (`RAG_RELEVANCE_THRESHOLD is deprecated and ignored`), em vez de ter um valor de cosseno aplicado à nota nova sem querer. O campo `score` de cada fonte na resposta continua sendo o cosseno do trecho, e o formato da resposta da API não mudou.
 
 #### Todas as configurações de chunking (híbrido, limiar de evidência 0,45)
 
@@ -336,18 +340,63 @@ Limitações: o respondedor offline não reescreve nem combina fatos; as respost
 
 #### Roteamento
 
-`--routing` (precisa do modelo de triagem treinado; use `MODEL_PATH=...` se ele estiver em outro lugar). A regra do roteamento não foi alterada. Das 65 perguntas do manual, 62 (0,954) vão ao RAG (60 só com o classificador), e as 3 que não vão são as mesmas de antes. Dos 11 chamados não técnicos, 5 vão ao RAG, e 2 (0,182) recebem uma resposta do manual; os outros 3 são recusados pela barreira. O comando também varre duas regras alternativas, contando as perguntas respondidas pelo RAG:
+`--routing` (precisa do modelo de triagem treinado; use `MODEL_PATH=...` se ele estiver em outro lugar). Das 65 perguntas do manual, 62 (0,954) vão ao RAG (60 só com o classificador), e as 3 que não vão são as mesmas de antes; a correção por sinal de intenção não mudou nenhuma delas. Dos 11 chamados não técnicos, 1 vai ao RAG (e é recusado), 0 recebem resposta do manual e 10 são encaminhados (eram 5 no RAG e 2 respondidos). O comando também varre duas regras alternativas, contando as perguntas respondidas pelo RAG:
 
 | Regra | Limiar | Manual respondidas | Não técnicas respondidas |
 |---|---:|---:|---:|
-| atual | — | 0,923 | 0,182 |
-| `classifier_min_relevance`: o classificador sozinho só leva ao RAG com esta evidência | 0,50 | 0,892 | 0,091 |
-| `classifier_min_relevance` | 0,60 | 0,785 | 0,091 |
-| `manual_match_on_evidence`: a regra 3 usa a nota de evidência em vez do cosseno | 0,50 | 0,954 | 0,273 |
-| `manual_match_on_evidence` | 0,65 | 0,954 | 0,182 |
-| `manual_match_on_evidence` | 0,70 | 0,938 | 0,182 |
+| atual (com a correção por sinal de intenção) | — | 0,923 | 0,000 |
+| `classifier_min_relevance`: o classificador sozinho só leva ao RAG com esta evidência | 0,50 | 0,892 | 0,000 |
+| `classifier_min_relevance` | 0,60 | 0,785 | 0,000 |
+| `manual_match_on_evidence`: a regra 3 usa a nota de evidência em vez do cosseno | 0,50 | 0,954 | 0,182 |
+| `manual_match_on_evidence` | 0,65 | 0,954 | 0,000 |
+| `manual_match_on_evidence` | 0,70 | 0,938 | 0,000 |
 
-A primeira alternativa reduz as não técnicas respondidas, mas custa de 2 a 9 perguntas do manual. A segunda é melhor nas duas colunas em 0,65 (+2 perguntas do manual, nenhuma não técnica a mais), mas o resultado é instável: em 0,50 a 0,60 ela responde 1 chamado não técnico a mais, e o valor foi escolhido entre 7 limiares nas mesmas perguntas, com um ganho de 1 a 2 perguntas, o que está dentro do ruído de 65 perguntas. Adotá-la também trocaria o significado de `ROUTING_MANUAL_MATCH_THRESHOLD` (cosseno para evidência). Decisão: **não mudar o roteamento**, só documentar; a regra 3 por evidência é um candidato a validar com perguntas independentes.
+`classifier_min_relevance` custa de 2 a 9 perguntas do manual. `manual_match_on_evidence` melhora o manual em 1 a 2 perguntas, mas foi escolhida entre 7 limiares nas mesmas perguntas e trocaria o significado de `ROUTING_MANUAL_MATCH_THRESHOLD` (cosseno para evidência): **não foi adotada**, só documentada. As regras 1 a 3 não mudaram.
+
+#### Outro produto, aparelhos e chamados de outras equipes (`--hard-cases`)
+
+Um conjunto cego de perguntas, rodado por `--questions` (sem ser lido por quem escreveu este código), mostrou duas falhas: perguntas sobre **outra marca ou aparelho** parecido com o domínio ("my Netgear Orbi...", "my Samsung fridge...") passavam pela barreira de relevância e eram respondidas com trechos do manual (a nota delas fica entre 0,61 e 0,85, então nenhum limiar resolve), e chamados de outras equipes (cartão recusado, saldo de férias, cotação, status de entrega) acabavam em "não encontrei no manual" em vez de serem encaminhados. Os casos abaixo são perguntas **nossas**, escritas a partir da descrição desses tipos, e rodam pelo serviço completo do `/chat` (triagem, roteamento, guardrails e respondedor offline) com `uv run python -m src.rag.evaluation --hard-cases [--details]`.
+
+Duas mudanças, pequenas e explicáveis:
+
+1. **Guardrail de escopo do produto** (`src/guardrails/scope.py`, ver a tabela de guardrails). Roda depois do roteamento e antes da barreira de relevância, e responde sem chamar o LLM. Usa o vocabulário do manual para não chamar de "marca" uma palavra que o manual usa. Para a configuração de rede do aparelho cliente ("reset the TV's network settings"), a mensagem diz que isso está no manual do aparelho.
+2. **Correção por sinal de intenção no roteamento** (ver "Roteamento híbrido").
+
+Os grupos (cada pergunta em uma única lista; o lote diz o quanto a lista é independente das regras: A foi escrito junto com a primeira versão das regras, B ampliou as listas de marcas e nomes, D foi escrito para a segunda versão (aparelho de rede com nome próprio e configuração de rede do cliente), e **C foi escrito depois de as regras de A e B estarem fechadas e nunca as mudou**):
+
+| Grupo | Perguntas | Resultado esperado |
+|---|---:|---|
+| `other_product` A, B, D, C | 20 + 20 + 12 + 20 | não respondida (recusada ou encaminhada) |
+| `device` A, B, D, C (phone, laptop, modem, TV, console...) | 12 + 20 + 10 + 20 | respondida |
+| `short` (reboot, garantia, senha esquecida, suporte) | 47 | respondida, citando a página que responde |
+| `non_technical` A (os 11 do roteamento), B (20 com palavras do manual), C (8 de equipes) | 11 + 20 + 8 | encaminhada a uma equipe (nem recusada, nem respondida) |
+
+Antes e depois (`before` = sem o guardrail de escopo e sem a correção por intenção; os dois lados usam o classificador de triagem real). Fração que se comportou como esperado:
+
+| Grupo | Antes | Depois |
+|---|---:|---:|
+| `other_product` A (20) | 0,200 | **1,000** |
+| `other_product` B (20) | 0,300 | **0,950** |
+| `other_product` D (12) | 0,167 | **1,000** |
+| `other_product` C (20, o único não ajustado) | 0,400 | **0,950** |
+| `device` A / B / D / C | 1,000 / 0,900 / 1,000 / 0,950 | 1,000 / 0,900 / 1,000 / 0,900 |
+| `short` (47) | 0,702 | 0,702 (sem mudança) |
+| `non_technical` A (11) | 0,545 | **0,909** |
+| `non_technical` B (20) | 0,400 | **0,850** |
+| `non_technical` C (8) | 0,375 | **0,875** |
+
+O custo está na linha `device` C: 1 de 20 perguntas legítimas passou a ser recusada pelo guardrail de escopo ("My PlayStation cannot get an IP address", porque "PlayStation" é um nome de produto e a pergunta não cita roteador nem Wi-Fi). Somando os quatro lotes, o guardrail recusa 1 de 62 perguntas legítimas com aparelhos (1,6%). As outras recusas de `device` já existiam antes (a barreira de relevância recusa "Does the router work with my iPhone?" e "I have a Windows PC, how do I connect it with a cable?", sobre as quais o manual nada diz).
+
+Erros que restam, de `--hard-cases --details`:
+- `other_product`: "How do I reset my PS5?" (nome de 3 caracteres, sem lista) e "How do I set up a Raspberry Pi as a router?" (cita "router", que isenta o nome).
+- `non_technical`: "Is there a student discount for the AX3000?" e "My router arrived without the power adapter, I want compensation" têm uma frase do manual com evidência acima de 0,70 (citam o produto), então continuam no RAG.
+- `short`: 14 de 47 (recusadas, encaminhadas ou com a página errada, como "Is my router under warranty?" e "admin password forgotten"). Não foram alteradas aqui: o conjunto cego não mostrou recusa indevida no grupo `manual`.
+
+Limitações do guardrail de escopo, que é léxico e por lista: o primeiro nome de uma frase não é lido como marca; marca escrita em minúsculas só é pega se estiver na lista de fabricantes de rede ("my samsung galaxy s24 will not turn on" passa); um nome de produto numa pergunta que também cita roteador ou Wi-Fi, sem um aparelho de rede logo depois do nome ("my Roku is slow on the Wi-Fi"), fica para a barreira de relevância; um nome próprio que não seja produto, escrito com inicial maiúscula e sem roteador na frase ("Hi John, the light is red"), é recusado, e a mensagem pede para citar o AX3000. "my phone can't see the network" e "my laptop disconnects" passam. As listas de fabricantes e de objetos precisam ser mantidas à mão. O lote C: o guardrail sozinho marca 18 de 20 (`tests/unit/test_scope.py`) e, pelo serviço completo, 19 de 20 não são respondidas. É a medida desta lista, não uma garantia para marcas novas.
+
+Limitações da correção por intenção: as palavras são em inglês; uma pergunta técnica que use uma dessas palavras e não combine forte com o manual ("how do I renew the firmware?") seria encaminhada à equipe de cobrança em vez de recusada; as regras 1 a 3 não foram tocadas (as métricas do manual, hit@k e `answer_hit` são as mesmas de antes).
+
+Efeito sobre as métricas anteriores: nenhuma. A tabela de chunking, o hit@1 (0,831), o hit@4, o MRR, o `answer_hit` (0,846) e a recusa indevida (3,1%) são iguais antes e depois, e das 65 perguntas do manual, 62 continuam indo ao RAG. A recusa correta de ponta a ponta medida por `--questions` sobre as 85 perguntas do repositório (relevância e escopo juntos) vai de 0,900 para 1,000, porque o guardrail de escopo pega "How do I change the oil in my car?" e "How do I reset my Gmail password?": como "car" estava na lista de objetos depois de eu ver essas perguntas, esse ganho de 10 pontos é parcialmente circular e não deve ser lido como generalização.
 
 #### Avaliar um arquivo de perguntas externo
 
@@ -360,6 +409,7 @@ O arquivo é uma lista JSON: `[{"question": "...", "group": "manual" | "out_of_s
 #### Limitações
 
 - As perguntas e os termos esperados foram escritos por quem mantém o projeto, e o limiar de 0,45 e os pesos da nota de evidência foram ajustados nas mesmas perguntas. Os números acima são **otimistas** para perguntas novas. Os intervalos de 95% só valem para estas 65 perguntas.
+- Os conjuntos de `--hard-cases` também foram escritos por quem mantém o projeto, e as listas do guardrail de escopo e do sinal de intenção vêm de conhecimento do domínio e foram ampliadas olhando os lotes A, B e D. Só o lote C é independente das regras, e tem 20 perguntas.
 - 0,45 fica na fronteira: 2 perguntas sem relação passam, e 0,50 já recusa 7,7% do manual. Com 20 perguntas sem relação, uma só muda a recusa correta em 5 pontos.
 - A recusa por limiar não separa as perguntas "near-domain" (sobre roteadores, mas fora do manual).
 - `answer_hit` exige todos os termos esperados; ele mede se o fato aparece, não se a resposta é bem escrita nem se há frases a mais.

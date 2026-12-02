@@ -5,8 +5,9 @@
 3. triage with the stage-1 classifier and retrieval in the FAISS index of the manuals;
 4. hybrid routing (src/rag/routing.py): RAG if the predicted queue is technical, a technical queue is a close
    second, or the manual matches strongly; otherwise the ticket is routed to its team, without the LLM;
-5. relevance guardrail: if no sentence of the retrieved excerpts is similar enough to the question (evidence score,
-   see src/rag/evidence.py) the question is out of the manual's scope, no LLM call;
+5. scope guardrails, no LLM call when one blocks: the question is about another product or brand
+   (src/guardrails/scope.py), or no sentence of the retrieved excerpts is similar enough to it (evidence score,
+   see src/rag/evidence.py);
 6. grounded answer from the LLM (prompt with the excerpts only);
 7. output guardrails (prompt leak, personal data, answer without citation).
 """
@@ -19,15 +20,23 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
 
 from src.guardrails.input_guard import check_input
-from src.guardrails.models import Reason
+from src.guardrails.models import GuardrailResult, Reason
 from src.guardrails.output_guard import check_output
 from src.guardrails.pii import mask_pii
 from src.guardrails.relevance import check_relevance
+from src.guardrails.scope import check_product_scope
 from src.ml.prediction.predictor import TriagePredictor
 from src.rag.generation.llm import LLMUnavailableError
 from src.rag.generation.prompt import ANSWER_PROMPT, NOT_FOUND_ANSWER, SYSTEM_PROMPT_MARKERS, format_context
 from src.rag.retrieval.vectorstore import ManualIndex
-from src.rag.routing import MANUAL_MATCH_THRESHOLD, TOP2_MIN_PROBABILITY, RoutingDecision, decide_route
+from src.rag.routing import (
+    INTENT_MAX_EVIDENCE,
+    MANUAL_MATCH_THRESHOLD,
+    TOP2_MIN_PROBABILITY,
+    RoutingDecision,
+    decide_route,
+    ticket_intent,
+)
 
 logger = logging.getLogger("support_copilot.chat")
 
@@ -83,6 +92,9 @@ class SupportChatService:
         llm_name: str = "",
         top2_min_probability: float = TOP2_MIN_PROBABILITY,
         manual_match_threshold: float = MANUAL_MATCH_THRESHOLD,
+        product_scope: bool = True,
+        intent_routing: bool = True,
+        intent_max_evidence: float = INTENT_MAX_EVIDENCE,
     ):
         self.index = index
         self.llm = llm
@@ -92,6 +104,9 @@ class SupportChatService:
         self.llm_name = llm_name
         self.top2_min_probability = top2_min_probability
         self.manual_match_threshold = manual_match_threshold
+        self.product_scope = product_scope  # False only to measure what the product-scope guardrail adds
+        self.intent_max_evidence = intent_max_evidence
+        self.intent_routing = intent_routing  # False only to measure what the ticket-intent correction adds
 
     @property
     def llm_available(self) -> bool:
@@ -119,22 +134,37 @@ class SupportChatService:
             flags=["INPUT_PII_MASKED"] if masked.found else [],
         )
         hits = self.index.search(text, k=self.top_k)
+        intent = ticket_intent(text) if self.intent_routing else None
         outcome.routing = decide_route(
             prediction,
             round(max(hit.score for hit in hits), 4) if hits else None,
             self.technical_queues,
             self.top2_min_probability,
             self.manual_match_threshold,
+            intent,
+            max(hit.relevance for hit in hits) if hits else None,
+            self.intent_max_evidence,
         )
         if not outcome.routing.to_rag:
+            if outcome.routing.intent:
+                outcome.category = (
+                    outcome.routing.intent
+                )  # the queue the ticket goes to, not the technical one the classifier guessed
+            queue = outcome.category
             outcome.status = "routed"
-            outcome.answer = ROUTING_MESSAGES.get(prediction.category, f"Encaminhado para: {prediction.category}.")
-            logger.info("chat routed category=%s", prediction.category)
+            outcome.answer = ROUTING_MESSAGES.get(queue, f"Encaminhado para: {queue}.")
+            logger.info("chat routed category=%s reason=%s", queue, outcome.routing.reason)
             return outcome
         logger.info("chat to_rag reason=%s category=%s", outcome.routing.reason, prediction.category)
 
         outcome.sources = [Source(h.source, h.page, _excerpt(h.document.page_content), round(h.score, 4)) for h in hits]
-        relevance = check_relevance(max(hit.relevance for hit in hits) if hits else None, self.relevance_threshold)
+        relevance = (
+            check_product_scope(text, getattr(self.index, "vocabulary", frozenset()))
+            if self.product_scope
+            else GuardrailResult.ok()
+        )
+        if not relevance.blocked:
+            relevance = check_relevance(max(hit.relevance for hit in hits) if hits else None, self.relevance_threshold)
         if relevance.blocked:
             outcome.status, outcome.answer, outcome.reason = "out_of_scope", relevance.message, relevance.reason
             outcome.sources = []
