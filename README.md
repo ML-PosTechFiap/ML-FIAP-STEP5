@@ -182,7 +182,7 @@ O classificador da etapa 1 é fraco (F1 macro de 0,54) e confunde filas técnica
 
 Se nenhuma valer, o chamado é encaminhado (`not_technical`). A resposta traz `routing.reason` e `routing.best_score`, e mantém a categoria prevista.
 
-Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow `rag-eval`). As perguntas do manual que vão ao RAG passaram de 20/21 para 21/21, e a pergunta da demo ("How do I perform a factory reset on the router?", prevista como Customer Service) passou a ir ao RAG. Os 11 chamados não técnicos continuaram em 5/11 indo ao RAG: são os que o próprio classificador põe numa fila técnica. Desses, 3 são recusados pelo limiar de relevância e 2 recebem resposta do manual. Um deles é "quote for 50 routers", classificado como Technical Support. Os limiares podem ser trocados por `ROUTING_TOP2_MIN_PROBABILITY` e `ROUTING_MANUAL_MATCH_THRESHOLD`.
+Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow `rag-eval`). Com as 65 perguntas do manual, as que vão ao RAG passaram de 60/65 (classificador sozinho) para 62/65. As 3 que continuam encaminhadas ao time errado são "How long am I locked out after typing the admin password wrong several times?", "Can I block gambling websites on the router?" e "How much RAM does the router have?". Com o conjunto antigo, de 21 perguntas, eram 20/21 e 21/21. A pergunta da demo ("How do I perform a factory reset on the router?", prevista como Customer Service) passou a ir ao RAG. Os 11 chamados não técnicos continuaram em 5/11 indo ao RAG: são os que o próprio classificador põe numa fila técnica. Desses, 3 são recusados pelo limiar de relevância e 2 recebem resposta do manual. Um deles é "quote for 50 routers", classificado como Technical Support. Os limiares podem ser trocados por `ROUTING_TOP2_MIN_PROBABILITY` e `ROUTING_MANUAL_MATCH_THRESHOLD`.
 
 ### Guardrails (`src/guardrails`)
 
@@ -221,20 +221,28 @@ Exemplo de resposta (modo `offline`, ao vivo):
 
 ### Avaliação do retrieval
 
-`uv run python -m src.rag.evaluation` roda 21 perguntas com a página esperada e 10 perguntas fora do escopo. Cada configuração de chunking vira uma execução no experimento **`rag-eval`** do MLflow, com o CSV por pergunta.
+`uv run python -m src.rag.evaluation` roda **65 perguntas** com a página esperada (de 3 a 5 por página do manual, com paráfrases, termos do usuário, perguntas curtas e códigos de erro ou LED), **20 perguntas fora do escopo** sem relação com o manual e **8 perguntas sobre roteadores que o manual não responde** ("near-domain"). Cada configuração de chunking vira uma execução no experimento **`rag-eval`** do MLflow, com o CSV por pergunta. O conjunto anterior tinha 21 perguntas (as 21 primeiras de `EVAL_QUESTIONS`), com resolução de 0,048 por pergunta. Agora cada pergunta vale 0,015.
 
-| Chunk | Overlap | Trechos | hit@1 | hit@4 | MRR | Menor similaridade dentro do escopo | Maior fora do escopo |
+| Chunk | Overlap | Trechos | hit@1 | hit@4 | MRR | Recusa indevida | Recusa correta |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 300 | 50 | 45 | 0,667 | 0,905 | 0,758 | 0,362 | 0,267 |
-| 500 | 100 | 29 | 0,667 | 0,905 | 0,770 | 0,326 | 0,306 |
-| **800** ✅ | **150** | 16 | 0,667 | **1,000** | 0,782 | 0,317 | 0,292 |
-| 1200 | 200 | 15 | 0,667 | 1,000 | 0,794 | 0,317 | 0,292 |
+| 300 | 100 | 51 | 0,785 | 0,954 | 0,862 | 0,031 | 0,900 |
+| 300 | 150 | 60 | 0,831 | 0,954 | 0,885 | 0,046 | 0,900 |
+| 500 | 100 | 29 | 0,738 | 0,969 | 0,846 | 0,062 | 0,900 |
+| 500 | 150 | 30 | 0,738 | 0,954 | 0,835 | 0,062 | 0,900 |
+| **800** ✅ | **100** | 16 | 0,692 | 0,969 | 0,805 | 0,108 | 0,950 |
+| **800** ✅ | **150** | 16 | 0,692 | 0,969 | 0,805 | 0,108 | 0,950 |
+| 1200 | 100 | 15 | 0,708 | 0,985 | 0,822 | 0,108 | 0,950 |
+| 1200 | 150 | 15 | 0,708 | 0,985 | 0,822 | 0,108 | 0,950 |
 
-**Compare só execuções com a mesma lista de overlaps.** Chunk e overlap fazem parte da configuração: o hit@4 muda com o overlap, mesmo com o chunk igual. Um exemplo é a "queda" de 0,905 para 0,857 que apareceu numa reavaliação, e que veio de rodar 500/150 no lugar de 500/100, não de uma regressão do retrieval. Por isso a saída de `src/rag/evaluation.py` e o CSV por pergunta trazem `chunk_size` e `chunk_overlap` em cada linha, e a tabela acima só vale para a lista padrão de `--configs` (`300:50,500:100,800:150,1200:200`).
+"Recusa indevida" é a parcela das 65 perguntas do manual cujo melhor trecho tem similaridade abaixo de 0,30 (a barreira de relevância as recusaria). "Recusa correta" é a parcela das 20 perguntas sem relação com o manual que ela recusa. Das 8 perguntas "near-domain", só 1 é recusada com chunks de 500 ou mais (nenhuma com 300): as outras passam pela barreira, porque as palavras são próximas às do manual. Cabe ao prompt responder "não encontrei".
 
-Por que **800/150**: é o menor tamanho com hit@4 = 100%. O 1200 tem MRR um pouco maior, mas passa da janela de 256 tokens do MiniLM, e o texto excedente é truncado.
+**Compare só execuções com a mesma lista de overlaps.** Chunk e overlap fazem parte da configuração: o hit@4 muda com o overlap, mesmo com o chunk igual (500/100 contra 500/150 na reavaliação anterior, com 21 perguntas, foi 0,905 contra 0,857, e não era uma regressão do retrieval). Por isso a saída de `src/rag/evaluation.py` e o CSV por pergunta trazem `chunk_size` e `chunk_overlap` em cada linha, e a tabela acima só vale para a lista padrão de `--configs` (`300:100,300:150,500:100,500:150,800:100,800:150,1200:100,1200:150`).
 
-O **limiar de 0,30** fica entre a menor similaridade dentro do escopo (0,317) e a maior fora dele (0,292, "Recommend a good laptop for gaming"). A margem é estreita: perguntas muito vagas sobre o roteador podem ser recusadas. Ajuste em `RAG_RELEVANCE_THRESHOLD`.
+**Sobre a escolha de 800/150.** Com as 65 perguntas, nenhuma configuração chega a hit@4 = 1,000, e a afirmação anterior de que 800/150 era "o menor tamanho com hit@4 = 100%" não vale mais. O que os dados mostram: 800/150 erra 2 de 65 perguntas no top-4, 1200/150 erra 1, 500/100 erra 2. Nas diferenças contra 800/150 (bootstrap pareado, 5.000 reamostragens, 95%, calculado fora do repositório), o intervalo do hit@4 de 1200/150 é [0,000; +0,046] e o de 500/100 é [−0,062; +0,062]: com 65 perguntas e um manual de 15 páginas, essas diferenças não são distinguíveis de ruído. 300/150 tem MRR maior (+0,079; intervalo [+0,004; +0,156]), porque põe a página certa em 1º lugar com mais frequência. A configuração de produção continua 800/150 (sem mudança de código).
+
+A justificativa anterior de que o 1200 "passa da janela de 256 tokens" também não se confirmou neste manual: nenhuma página passa de 877 caracteres, e o maior trecho tem 205 tokens com 800/150 e 210 com 1200/150, abaixo dos 256 do MiniLM. Com 1200, cada página vira um trecho (15 trechos). A única diferença para 800 é que a página 12 (solução de problemas) é dividida em dois. Em um manual maior, os trechos de 1200 caracteres poderiam passar da janela.
+
+O **limiar de 0,30** foi calibrado com as 21 perguntas originais, escritas com as palavras do manual (menor similaridade dentro do escopo: 0,317). Com as perguntas novas, que usam as palavras do usuário, ele não separa mais as duas populações: a menor similaridade dentro do escopo cai para 0,159 e a maior fora do escopo sobe para 0,410 ("What is the warranty on a new car?"). Em 800/150, 7 das 65 perguntas do manual (10,8%) seriam recusadas pela barreira, mesmo com a página certa em 1º lugar em algumas, como "Can I power it with my old phone charger?" (0,194). Varredura do limiar em 800/150 (recusa indevida / recusa correta): 0,20 → 3,1% / 85%; 0,25 → 6,2% / 90%; 0,30 → 10,8% / 95%; 0,35 → 23,1% / 95%. As perguntas novas foram escritas por quem mantém o projeto e ainda não são um conjunto independente: ajustar o limiar nelas daria um número otimista. Ajuste em `RAG_RELEVANCE_THRESHOLD`.
 
 ## Monitoramento de drift (Evidently AI)
 

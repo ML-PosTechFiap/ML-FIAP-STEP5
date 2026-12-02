@@ -61,16 +61,19 @@ MANUALS_DIR = Path(os.getenv("MANUALS_DIR", ROOT / "manuals"))
 VECTORSTORE_DIR = ROOT / "models" / "vectorstore"
 # Local embeddings: the manual never leaves the machine to be embedded (no API cost, no third party).
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-# Chunking chosen by retrieval evaluation (src/rag/evaluation.py, MLflow experiment "rag-eval", 21 questions):
-#   300/50 → hit@4 0.905 · 500/100 → 0.905 · 800/150 → 1.000 (MRR 0.782) · 1200/200 → 1.000 (MRR 0.794).
-# 800 characters ≈ 160–200 tokens keeps one manual section (a procedure or a table) per chunk, within the 256-token
-# window of all-MiniLM-L6-v2 (longer text is truncated by the model); the 150 overlap keeps steps that cross a
-# boundary together. 1200 was not chosen: chunks exceed the embedding window and become whole pages.
+# Chunking chosen with the first retrieval evaluation (21 questions, hit@4 1.000 at 800/150). Re-evaluated with
+# 65 questions (src/rag/evaluation.py, MLflow experiment "rag-eval"; table in the README): 800/150 → hit@4 0.969,
+# MRR 0.805; 1200/150 → 0.985 / 0.822. The difference is within noise (paired bootstrap), so it stays 800/150.
+# 800 characters ≈ 160–200 tokens keeps one manual section (a procedure or a table) per chunk; the 150 overlap
+# keeps steps that cross a boundary together. For this manual every page is below 210 tokens, so 1200 would be
+# one chunk per page without truncation (the 256-token window of all-MiniLM-L6-v2 is not reached).
 CHUNK_SIZE = int(os.getenv("RAG_CHUNK_SIZE", "800"))
 CHUNK_OVERLAP = int(os.getenv("RAG_CHUNK_OVERLAP", "150"))
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
 # Cosine similarity of the best chunk below which the question is out of the manual's scope (no LLM call).
-# Calibrated with 800/150: lowest in-scope best score 0.317, highest out-of-scope 0.292 → threshold 0.30.
+# Calibrated with the first 21 questions (800/150: lowest in-scope best score 0.317, highest out-of-scope 0.292).
+# With the 65-question set it no longer separates the groups: 10.8% of in-scope questions score below 0.30 and the
+# highest unrelated question scores 0.410 (see the README, "Avaliação do retrieval").
 RELEVANCE_THRESHOLD = float(os.getenv("RAG_RELEVANCE_THRESHOLD", "0.30"))
 
 # LLM: provider and model by environment variable; keys only from the environment (.env, never in git).

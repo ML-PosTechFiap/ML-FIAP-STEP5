@@ -202,3 +202,28 @@ def test_evaluation_rows_record_chunk_and_overlap(manual_index):
     frame = result.per_question
     assert set(frame["chunk_size"]) == {500} and set(frame["chunk_overlap"]) == {150}
     assert list(frame.columns[:2]) == ["chunk_size", "chunk_overlap"]
+
+
+def test_eval_questions_cover_every_manual_page_without_duplicates():
+    from collections import Counter
+
+    from src.rag.evaluation import EVAL_QUESTIONS, NEAR_DOMAIN_QUESTIONS, OUT_OF_SCOPE_QUESTIONS
+
+    per_page = Counter(page for _, page in EVAL_QUESTIONS)
+    assert sorted(per_page) == list(range(1, 16))  # the 15 pages of the manual
+    assert min(per_page.values()) >= 3
+    texts = [question.lower() for question, _ in EVAL_QUESTIONS] + [
+        question.lower() for question in OUT_OF_SCOPE_QUESTIONS + NEAR_DOMAIN_QUESTIONS
+    ]
+    assert len(texts) == len(set(texts))
+
+
+def test_evaluation_reports_refusal_rates_by_group(manual_index):
+    from src.rag.evaluation import NEAR_DOMAIN_QUESTIONS, OUT_OF_SCOPE_QUESTIONS, evaluate
+
+    result = evaluate(manual_index, top_k=4, chunk_size=800, chunk_overlap=150)
+    groups = result.per_question["group"].value_counts().to_dict()
+    assert groups["out_of_scope"] == len(OUT_OF_SCOPE_QUESTIONS)
+    assert groups["near_domain"] == len(NEAR_DOMAIN_QUESTIONS)
+    for rate in (result.false_refusal_rate, result.correct_refusal_rate, result.near_domain_refusal_rate):
+        assert 0.0 <= rate <= 1.0
