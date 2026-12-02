@@ -304,3 +304,9 @@ def test_paired_bootstrap_is_deterministic_and_detects_a_real_difference():
 
     with pytest.raises(ValueError):
         paired_bootstrap([], [])
+    with pytest.raises(ValueError):
+        paired_bootstrap([0.0], [1.0, 0.0, 0.0])  # no silent broadcasting of a length-1 input
+    with pytest.raises(ValueError):
+        paired_bootstrap([1.0, 0.0, 0.0], [0.0])
+    with pytest.raises(ValueError):
+        paired_bootstrap([[0.0, 1.0]], [[1.0, 0.0]])  # only 1-D inputs

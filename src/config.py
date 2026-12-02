@@ -63,8 +63,8 @@ VECTORSTORE_DIR = ROOT / "models" / "vectorstore"
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 # Chunking chosen with the first retrieval evaluation (21 questions, hit@4 1.000 at 800/150). Re-evaluated with
 # 65 questions (src/rag/evaluation.py, MLflow experiment "rag-eval"; table in the README): 800/150 → hit@4 0.969,
-# MRR 0.805; 1200/150 → 0.985 / 0.822. The hit@4 difference is within noise (paired bootstrap, reproduced by
-# `python -m src.rag.evaluation --bootstrap`), so it stays 800/150.
+# MRR 0.805; 1200/150 → 0.985 / 0.822. No hit@4 interval excludes zero (paired bootstrap, `python -m src.rag.evaluation
+# --bootstrap`): no evidence of a difference with these 65 questions, not proof of equivalence. It stays 800/150.
 # 800 characters ≈ 160–200 tokens keeps one manual section (a procedure or a table) per chunk; the 150 overlap
 # keeps steps that cross a boundary together. For this manual every page is below 210 tokens, so 1200 would be
 # one chunk per page without truncation (the 256-token window of all-MiniLM-L6-v2 is not reached).

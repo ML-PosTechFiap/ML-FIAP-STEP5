@@ -251,7 +251,7 @@ Exemplo de resposta (modo `offline`, ao vivo):
 | 1200 | 100 | +0,015 [+0,000; +0,046] | +0,017 [+0,000; +0,038] |
 | 1200 | 150 | +0,015 [+0,000; +0,046] | +0,017 [+0,000; +0,038] |
 
-Um intervalo que contém 0 quer dizer que, com estas perguntas, as duas configurações não se distinguem. Isso vale para todos os hit@4. No MRR, só 300/150 fica acima de 800/150 (o intervalo não contém 0), porque põe a página certa em 1º lugar com mais frequência. 800/150 continua sendo a configuração de produção, sem mudança de código.
+Um intervalo que contém 0 quer dizer apenas que não há evidência de diferença com estas 65 perguntas: não prova que as configurações sejam equivalentes, porque com tão poucas perguntas o teste tem pouco poder para achar diferenças pequenas. Todos os intervalos de hit@4 contêm 0 (o do 1200 toca o 0 no limite inferior). No MRR, só 300/150 fica acima de 800/150 (o intervalo não contém 0), porque põe a página certa em 1º lugar com mais frequência. 800/150 continua sendo a configuração de produção, sem mudança de código.
 
 A justificativa anterior de que o 1200 "passa da janela de 256 tokens" também não se confirmou neste manual. A maior página tem 877 caracteres e o `--diagnostics` mostra que o maior trecho tem 205 tokens com 800/150 e 210 com 1200/150, nenhum acima de 256. Com 1200 há 15 trechos para 15 páginas, ou seja, um por página, e com 800 há 16, então só uma página é dividida. Em um manual maior, trechos de 1200 caracteres poderiam passar da janela.
 

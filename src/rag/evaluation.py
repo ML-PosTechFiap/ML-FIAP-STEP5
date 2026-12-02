@@ -363,10 +363,15 @@ def paired_bootstrap(
 ) -> BootstrapDiff:
     """Paired bootstrap of the mean difference other - baseline over the same questions: resamples the questions
     with replacement `resamples` times (fixed seed) and returns the observed mean difference and the percentile
-    interval. An interval that contains 0 means the two configurations cannot be told apart with these questions."""
-    differences = np.asarray(other, dtype=float) - np.asarray(baseline, dtype=float)
-    if differences.ndim != 1 or differences.size == 0:
-        raise ValueError("baseline and other must be non-empty 1-D sequences of the same length")
+    interval. An interval that contains 0 only means there is no evidence of a difference with these questions: it
+    does not show that the two configurations are equivalent (a small question set has little power)."""
+    baseline_values = np.asarray(baseline, dtype=float)
+    other_values = np.asarray(other, dtype=float)
+    if baseline_values.ndim != 1 or other_values.ndim != 1 or baseline_values.shape != other_values.shape:
+        raise ValueError("baseline and other must be 1-D sequences of the same length")
+    if baseline_values.size == 0:
+        raise ValueError("baseline and other must not be empty")
+    differences = other_values - baseline_values
     rng = np.random.default_rng(seed)
     picks = rng.integers(0, differences.size, size=(resamples, differences.size))
     means = differences[picks].mean(axis=1)
