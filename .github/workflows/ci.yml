@@ -69,26 +69,36 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Cache do banco Trivy
         id: trivy-cache-date
-        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+        run: |
+          mkdir -p "$HOME/.cache/trivy"
+          echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/trivy
           key: trivy-db-${{ runner.os }}-${{ steps.trivy-cache-date.outputs.day }}
           restore-keys: trivy-db-${{ runner.os }}-
+      - name: Exportar imagem para o Trivy
+        run: docker save support-copilot:ci --output "$RUNNER_TEMP/support-copilot-ci.tar"
       - name: Relatório Trivy (HIGH e CRITICAL)
         run: |
           docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${HOME}/.cache/trivy:/root/.cache/trivy" \
+            --user "$(id -u):$(id -g)" \
+            -v "${HOME}/.cache/trivy:/trivy-cache" \
+            -v "$RUNNER_TEMP/support-copilot-ci.tar:/input/image.tar:ro" \
             aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            image --scanners vuln --format table --severity HIGH,CRITICAL --exit-code 0 support-copilot:ci
+            --cache-dir /trivy-cache --timeout 15m \
+            --db-repository ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 \
+            image --input /input/image.tar --scanners vuln --format table --severity HIGH,CRITICAL --exit-code 0
       - name: Bloquear CRITICAL corrigíveis com Trivy
         run: |
           docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${HOME}/.cache/trivy:/root/.cache/trivy" \
+            --user "$(id -u):$(id -g)" \
+            -v "${HOME}/.cache/trivy:/trivy-cache" \
+            -v "$RUNNER_TEMP/support-copilot-ci.tar:/input/image.tar:ro" \
             aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            image --scanners vuln --format table --severity CRITICAL --ignore-unfixed --exit-code 1 support-copilot:ci
+            --cache-dir /trivy-cache --timeout 15m \
+            --db-repository ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 \
+            image --input /input/image.tar --scanners vuln --format table --severity CRITICAL --ignore-unfixed --exit-code 1
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
