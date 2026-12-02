@@ -32,3 +32,6 @@ models/vectorstore/*
 .DS_Store
 .idea/
 .vscode/
+
+# Enunciado oficial do Datathon (material da FIAP): fica só na máquina local, não é publicado.
+/MLET - Datathon - Fase 5.pdf
