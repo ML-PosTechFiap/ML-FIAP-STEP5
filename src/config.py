@@ -73,9 +73,10 @@ CHUNK_OVERLAP = int(os.getenv("RAG_CHUNK_OVERLAP", "150"))
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
 # Evidence score below which the question is out of the manual's scope (no LLM call). The score is that of the best
 # sentence among the retrieved excerpts: its cosine to the question plus 0.25 × the share of the question's words it
-# contains (src/rag/evidence.py). It replaced the cosine of whole chunks, whose 0.30 threshold refused 10.8% of the
-# in-scope questions of the 65-question set; 0.45 is the middle of the gap between the highest of the two hardest
-# unrelated questions and the third lowest in-scope question (README, "Avaliação do retrieval", sweep by command).
+# contains (src/rag/evidence.py), plus 0.30 if it has an identifier named in the question. It replaced the cosine of
+# whole chunks, whose 0.30 threshold refused 10.8% of the in-scope questions of the 65-question set. On the 65 + 20
+# questions, 0.45 refuses 3.1% of the in-scope ones and 90% of the unrelated ones; 0.50 would refuse 7.7% and 95%
+# (README, "Avaliação do retrieval", `--diagnostics`). The unrelated set is small: this is a trade-off, not a margin.
 RELEVANCE_THRESHOLD = float(os.getenv("RAG_RELEVANCE_THRESHOLD", "0.45"))
 
 # LLM: provider and model by environment variable; keys only from the environment (.env, never in git).

@@ -20,7 +20,7 @@ Tudo roda em **Docker** e foi desenhado para escalar na nuvem com proteção de 
 api/            FastAPI: main.py, routes/ (health, triage, chat), schemas/ (Pydantic), dependencies/, middleware/
 src/config.py   caminhos e parâmetros (dataset, semente, MLflow, modelo servido)
 src/ml/         preprocessing/ (limpeza e dataset), training/ (pipelines, train, tune), evaluation/, prediction/
-src/rag/        ingestion/ (PDF), chunking/, retrieval/ (FAISS), generation/ (prompt, LLM), service.py, evaluation.py
+src/rag/        ingestion/ (PDF), chunking/, retrieval/ (FAISS + BM25 híbrido), generation/ (prompt, LLM, respondedor extrativo), evidence.py, text_units.py, service.py, evaluation.py
 src/guardrails/ input_guard (injection, temas proibidos), pii (LGPD), relevance, output_guard
 src/monitoring/ drift/ (degradação, descritores, amostragem) e reports/ (Evidently, MLflow)
 manuals/        manual em PDF usado pelo RAG (qualquer PDF desta pasta entra no índice)
@@ -144,14 +144,14 @@ Usar um manual próprio evita problemas de direitos autorais e permite perguntas
 pergunta ─► guardrail de entrada ─► mascara PII ─► triagem (modelo da etapa 1)
               │ injection/tema proibido            │ fila não técnica → encaminha (sem LLM)
               ▼ 400                                ▼ fila técnica
-                                         FAISS (top-4) ─► guardrail de relevância ─► LLM ─► guardrail de saída ─► resposta + fontes
-                                                           │ similaridade < 0,30 → "fora do manual" (sem LLM)
+                                         FAISS + BM25 (top-4) ─► guardrail de relevância ─► LLM ─► guardrail de saída ─► resposta + fontes
+                                                           │ evidência < 0,45 → "fora do manual" (sem LLM)
 ```
 
 1. **Ingestão:** `PyPDFLoader`, uma página por documento, com o número da página e o arquivo nos metadados. Cabeçalhos e rodapés repetidos são removidos.
 2. **Chunking:** `RecursiveCharacterTextSplitter` com **800 caracteres e overlap de 150**. Os separadores são, em ordem, parágrafo, linha, frase e palavra.
 3. **Embeddings locais:** `sentence-transformers/all-MiniLM-L6-v2`, normalizados. São gratuitos e o manual não sai da máquina.
-4. **Índice:** **FAISS** em memória, por produto interno (o score é o cosseno). Ele é montado no início da API e salvo em `models/vectorstore`, e só é refeito quando o PDF, o modelo de embeddings ou o chunking mudam.
+4. **Índice híbrido:** **FAISS** em memória, por produto interno (o score do trecho é o cosseno), mais **BM25** sobre os mesmos trechos. Os trechos são ordenados pela fusão de posições (reciprocal rank fusion) das duas listas: o BM25 acerta palavras exatas e códigos ("E102", "paper clip"), que um modelo de embeddings pequeno confunde. Cada resultado traz também a **evidência**: a nota da frase do trecho mais parecida com a pergunta (cosseno da frase, mais 0,25 × a parcela das palavras da pergunta que ela contém, mais 0,30 se ela traz um código citado na pergunta, como "E102"). O índice FAISS é montado no início da API e salvo em `models/vectorstore`, e só é refeito quando o PDF, o modelo de embeddings ou o chunking mudam. As frases e o BM25 são calculados na subida.
 5. **Geração:** o LLM recebe só a pergunta **mascarada** e os trechos. O prompt manda:
    - responder só com o contexto;
    - dizer "I could not find this information in the manual." quando a resposta não estiver lá;
@@ -160,7 +160,7 @@ pergunta ─► guardrail de entrada ─► mascara PII ─► triagem (modelo d
 6. **Provedor:** escolhido por `LLM_PROVIDER`.
    - `gemini` (`gemini-2.5-flash`, chave `GOOGLE_API_KEY`). **Não validado ao vivo:** a integração só foi exercitada com modelos falsos nos testes, sem nenhuma chamada real à API do Gemini. O valor de `LLM_PROVIDER` quando a variável não é definida no código ainda é `gemini`; as demonstrações e as validações deste repositório usam `LLM_PROVIDER=offline`.
    - `openai` (`gpt-4o-mini`, chave `OPENAI_API_KEY`).
-   - `offline`: respondedor **extrativo** de demonstração, sem chave nem rede, que copia o melhor trecho com a página. Não é um LLM.
+   - `offline`: respondedor **extrativo** de demonstração, sem chave nem rede. Não é um LLM e não gera texto: ele separa os trechos em frases e linhas de tabela (sem os títulos de seção), dá a cada uma a nota de evidência, e devolve a melhor, mais até duas que fiquem a 0,10 dela, na ordem do manual, com `[page N]` em cada página. Não combina fatos nem reescreve, então a resposta pode trazer uma frase vizinha que não era a pedida.
 
    O modelo se troca por `LLM_MODEL`. Sem chave, as perguntas técnicas recebem **503** com a explicação; a triagem e os guardrails continuam funcionando.
 
@@ -192,7 +192,7 @@ Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow 
 | Entrada: injection | Filtro heurístico em EN e PT: NFKC, confusáveis comuns, caracteres invisíveis, letras separadas, Base64 curto e padrões de jailbreak; defesa em camadas, não barreira absoluta | `INPUT_PROMPT_INJECTION` |
 | Entrada: temas proibidos | Lista configurável (invasão e quebra de senha de Wi-Fi, criação/disseminação de malware, armas, drogas…), ampliável por `GUARDRAIL_BANNED_TERMS` | `INPUT_BANNED_TOPIC` |
 | Privacidade (LGPD) | Mascara e-mail (inclusive ofuscado como `joao at gmail dot com` ou `joao [at] gmail [dot] com`), CPF, CNPJ, cartão (validado por Luhn), telefone e IP público **antes** da triagem, do retrieval e do LLM; o guardrail de injection examina o texto bruto e o mascarado; o texto bruto não é registrado. Limitação conhecida: `arroba/ponto`, `＠` de largura total e `joao @ gmail . com` não são mascarados. IPs privados (192.168.x.x) são mantidos | flag `INPUT_PII_MASKED` |
-| Relevância | Se o melhor trecho tem similaridade abaixo de 0,30, a resposta é "fora do escopo do manual", **sem chamar o LLM** | `RETRIEVAL_OUT_OF_SCOPE` |
+| Relevância | Se nenhuma frase dos trechos recuperados tem evidência de pelo menos 0,45 (`RAG_RELEVANCE_THRESHOLD`), a resposta é "fora do escopo do manual", **sem chamar o LLM** | `RETRIEVAL_OUT_OF_SCOPE` |
 | Saída | Bloqueia paráfrases conhecidas de vazamento, citação ausente/inválida ou suporte lexical fraco; mascara dado pessoal na resposta. O suporte usa sobreposição de termos-chave de pelo menos 30% e exige números citados no trecho; é uma verificação leve, não prova de entailment | `OUTPUT_PROMPT_LEAK`, `OUTPUT_WITHOUT_SOURCES`, flag `OUTPUT_PII_MASKED` |
 
 Os logs registram só o **código** do motivo e a categoria, nunca o texto da pergunta. O erro 422 também não devolve o texto enviado.
@@ -211,51 +211,158 @@ O filtro de injection é heurístico e pode ter falsos negativos e positivos; ma
 
 **Limite de requisições local (camada extra).** O `POST /chat` aceita até `CHAT_RATE_LIMIT_PER_MINUTE` requisições por minuto por IP (padrão **30**; `0` desliga), em janela deslizante e na memória do processo, sem dependência nova. O IP é o do socket (`request.client.host`); `X-Forwarded-For` é **ignorado** por padrão, pois qualquer cliente pode forjá-lo. **Rode o uvicorn com `--no-proxy-headers`** (já está no `CMD` do Dockerfile e no comando acima): sem isso, o uvicorn reescreve `client.host` a partir de `X-Forwarded-For` quando o par é `127.0.0.1`, e um cabeçalho forjado ganharia um balde novo a cada requisição. IPv4 mapeado em IPv6 vira IPv4, a zona do IPv6 é removida e o IPv6 é agrupado por /64. Se `X-Forwarded-For` vier em várias linhas, elas são juntadas na ordem antes de contar a partir da direita. Atrás de proxies confiáveis, declare quantos são em `CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS` (ALB = 1): a API passa a usar a entrada que fica essa quantidade de posições a partir da direita do cabeçalho. Sem isso, atrás de um ALB todos os clientes compartilhariam o IP do balanceador e o mesmo limite. Só o `/chat` é limitado, porque é ele que pode acionar o LLM pago; `/triage` roda só o modelo local e `/health` precisa responder sempre. Ao exceder, o log da aplicação registra apenas o caminho e a espera, nunca o IP nem a pergunta; já o log de acesso do uvicorn (mantido ligado, pois é o único registro por requisição) mostra o IP do par, como qualquer servidor HTTP. Valores inválidos nas duas variáveis (texto ou negativo) impedem a API de subir, com mensagem clara. Limitação: quem envia requisições de mais de 10.000 IPs (ou /64) diferentes pode expulsar chaves antigas do teto de memória; o WAF cobre esse caso. O contador é **por processo e por réplica**: não é compartilhado entre réplicas nem sobrevive a reinício. Em produção, o **AWS WAF junto ao ALB continua sendo o controle principal**; este limite serve para uso local e demonstração. Não há autenticação.
 
-Exemplo de resposta (modo `offline`, ao vivo):
+Exemplo de resposta (modo `offline`, ao vivo; pergunta: "My email is ana@example.com. How do I factory reset the router?"). O `score` da fonte continua sendo o cosseno do trecho:
 
 ```json
-{"status": "answered", "answer": "… [page 11]", "category": "IT Support", "confidence": 0.389,
- "sources": [{"source": "orbitlink-ax3000-user-manual.pdf", "page": 11, "excerpt": "10. LED Indicators …", "score": 0.4883}],
+{"status": "answered",
+ "answer": "Factory reset: with the router powered on, press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. [page 10]",
+ "category": "Customer Service", "confidence": 0.3049,
+ "sources": [{"source": "orbitlink-ax3000-user-manual.pdf", "page": 10, "excerpt": "9. Reset and Recovery Restart (reboot): press the ON/OFF button, wait 10 seconds and press it again. Settings are kept. Factory reset: with the router powered on, press and hold the recessed RESET button with a paper…", "score": 0.5096}],
+ "routing": {"to_rag": true, "reason": "classifier_top2", "best_score": 0.5096},
  "guardrails": {"blocked": false, "reason": null, "pii_masked": ["EMAIL"], "flags": ["INPUT_PII_MASKED"]}}
 ```
 
-### Avaliação do retrieval
+### Avaliação do retrieval e das respostas
 
-`uv run python -m src.rag.evaluation` roda **65 perguntas** com a página esperada (de 3 a 5 por página do manual, com paráfrases, termos do usuário, perguntas curtas e códigos de erro ou LED), **20 perguntas fora do escopo** sem relação com o manual e **8 perguntas sobre roteadores que o manual não responde** ("near-domain"). Cada configuração de chunking vira uma execução no experimento **`rag-eval`** do MLflow, com o CSV por pergunta. O conjunto anterior tinha 21 perguntas (as 21 primeiras de `EVAL_QUESTIONS`), com resolução de 0,048 por pergunta. Agora cada pergunta vale 0,015.
+Os números desta seção vêm destes comandos, rodados no repositório (offline com `HF_HUB_OFFLINE=1` quando o modelo de embeddings já está em cache):
+
+| Comando | O que mede |
+|---|---|
+| `uv run python -m src.rag.evaluation` | hit@1, hit@4, MRR e recusas, por configuração de chunking (grava no MLflow `rag-eval`) |
+| `... --retrieval dense` | o mesmo, com a busca só por embeddings (a recuperação anterior) |
+| `... --diagnostics` | perguntas erradas, recusas indevidas, varredura do limiar e tokens por trecho |
+| `... --bootstrap` | bootstrap pareado de cada chunking contra 800/150 |
+| `... --compare-retrieval` | bootstrap pareado: híbrido menos denso, em 800/150 |
+| `... --answers` | `answer_hit` do respondedor offline, pelo mesmo serviço do `/chat` |
+| `... --routing` | roteamento do `/chat` e varredura de regras alternativas |
+| `... --questions arquivo.json [--details]` | as mesmas métricas sobre um arquivo de perguntas externo |
+
+O conjunto tem **65 perguntas** com a página esperada (de 3 a 5 por página, com paráfrases, termos do usuário, perguntas curtas e códigos de erro ou LED), **20 perguntas fora do escopo** sem relação com o manual e **8 perguntas sobre roteadores que o manual não responde** ("near-domain"). Cada pergunta do manual tem também **termos esperados** curtos (`EXPECTED_TERMS`, em `src/rag/evaluation.py`), como `["10 seconds"]` ou `["E102"]`. Cada pergunta vale 0,015 nas métricas de 65 perguntas.
+
+#### Antes e depois (chunk 800, overlap 150, a configuração de produção)
+
+"Antes" é o commit `0888a6a` (que só acrescentou a métrica `answer_hit`, sem mudar o comportamento) e "depois" é o código atual. As duas colunas se reproduzem com `uv run python -m src.rag.evaluation --answers` e `--diagnostics` em cada commit.
+
+| Métrica | Antes | Depois |
+|---|---:|---:|
+| `answer_hit` (todos os termos esperados na resposta) | 0,369 | **0,846** |
+| `answer_hit` entre as respondidas | 0,414 | 0,873 |
+| Perguntas respondidas (não recusadas) | 0,892 | 0,969 |
+| Palavras por resposta (média) | 52,2 | 26,2 |
+| hit@1 | 0,692 | **0,831** |
+| hit@4 | 0,969 | 0,969 |
+| MRR | 0,805 | **0,891** |
+| Recusa indevida (65 do manual) | 0,108 | **0,031** |
+| Recusa correta (20 sem relação) | 0,950 | 0,900 |
+
+O que mudou, em três peças:
+
+1. **Respondedor extrativo por frase.** Antes, o modo `offline` devolvia o começo do melhor trecho inteiro, com o título da seção. Agora ele separa os trechos em frases e linhas de tabela, tira os títulos, dá nota a cada unidade e devolve a melhor com até duas próximas (`[page N]` mantido). `answer_hit` foi de 0,369 para 0,846. Ele continua sendo uma cópia do manual, não um LLM.
+2. **Retrieval híbrido (embeddings + BM25).** Fusão por posição (reciprocal rank fusion). Subiu o hit@1 e o MRR; o hit@4 não mudou (ver o bootstrap abaixo).
+3. **Barreira de relevância por evidência.** No lugar do cosseno do trecho inteiro (limiar 0,30), a barreira usa a nota da melhor frase dos trechos recuperados (limiar 0,45). A recusa indevida caiu de 10,8% para 3,1%, e a recusa correta caiu de 95% para 90%: **é uma troca, não um ganho livre**. 90% é o piso pedido, e é exato: 2 das 20 perguntas sem relação passam.
+
+A variável `RAG_RELEVANCE_THRESHOLD` passou a ser a nota de evidência, com padrão 0,45 (antes, o cosseno do trecho, com padrão 0,30). Quem a tinha configurada deve revisar o valor. O campo `score` de cada fonte na resposta continua sendo o cosseno do trecho, e o formato da resposta da API não mudou.
+
+#### Todas as configurações de chunking (híbrido, limiar de evidência 0,45)
 
 | Chunk | Overlap | Trechos | hit@1 | hit@4 | MRR | Recusa indevida | Recusa correta |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 300 | 100 | 51 | 0,785 | 0,954 | 0,862 | 0,031 | 0,900 |
-| 300 | 150 | 60 | 0,831 | 0,954 | 0,885 | 0,046 | 0,900 |
-| 500 | 100 | 29 | 0,738 | 0,969 | 0,846 | 0,062 | 0,900 |
-| 500 | 150 | 30 | 0,738 | 0,954 | 0,835 | 0,062 | 0,900 |
-| **800** ✅ | **100** | 16 | 0,692 | 0,969 | 0,805 | 0,108 | 0,950 |
-| **800** ✅ | **150** | 16 | 0,692 | 0,969 | 0,805 | 0,108 | 0,950 |
-| 1200 | 100 | 15 | 0,708 | 0,985 | 0,822 | 0,108 | 0,950 |
-| 1200 | 150 | 15 | 0,708 | 0,985 | 0,822 | 0,108 | 0,950 |
+| 300 | 100 | 51 | 0,785 | 0,985 | 0,862 | 0,031 | 0,900 |
+| 300 | 150 | 60 | 0,862 | 0,969 | 0,900 | 0,031 | 0,900 |
+| 500 | 100 | 29 | 0,769 | 0,969 | 0,850 | 0,046 | 0,900 |
+| 500 | 150 | 30 | 0,800 | 0,969 | 0,874 | 0,031 | 0,900 |
+| **800** ✅ | **100** | 16 | 0,831 | 0,969 | 0,891 | 0,031 | 0,900 |
+| **800** ✅ | **150** | 16 | 0,831 | 0,969 | 0,891 | 0,031 | 0,900 |
+| 1200 | 100 | 15 | 0,831 | 0,985 | 0,895 | 0,031 | 0,900 |
+| 1200 | 150 | 15 | 0,831 | 0,985 | 0,895 | 0,031 | 0,900 |
 
-"Recusa indevida" é a parcela das 65 perguntas do manual cujo melhor trecho tem similaridade abaixo de 0,30 (a barreira de relevância as recusaria). "Recusa correta" é a parcela das 20 perguntas sem relação com o manual que ela recusa. Das 8 perguntas "near-domain", só 1 é recusada com chunks de 500 ou mais (nenhuma com 300): as outras passam pela barreira, porque as palavras são próximas às do manual. Cabe ao prompt responder "não encontrei".
+Com `--retrieval dense` (só embeddings, mesma barreira de evidência), 800/150 dá hit@1 0,692, hit@4 0,969 e MRR 0,805; as outras linhas estão na saída do comando. Em 800/100 e 800/150 os trechos são os mesmos para este manual, por isso as linhas são iguais. **Compare só execuções com a mesma lista de overlaps**: o chunk e o overlap fazem parte da configuração, e a tabela só vale para a lista padrão de `--configs` (`300:100,300:150,500:100,500:150,800:100,800:150,1200:100,1200:150`). A saída e o CSV por pergunta trazem `chunk_size` e `chunk_overlap` em cada linha.
 
-**Compare só execuções com a mesma lista de overlaps.** Chunk e overlap fazem parte da configuração: o hit@4 muda com o overlap, mesmo com o chunk igual (500/100 contra 500/150 na reavaliação anterior, com 21 perguntas, foi 0,905 contra 0,857, e não era uma regressão do retrieval). Por isso a saída de `src/rag/evaluation.py` e o CSV por pergunta trazem `chunk_size` e `chunk_overlap` em cada linha, e a tabela acima só vale para a lista padrão de `--configs` (`300:100,300:150,500:100,500:150,800:100,800:150,1200:100,1200:150`).
+"Recusa indevida" é a parcela das 65 perguntas do manual cuja melhor frase tem evidência abaixo de 0,45. "Recusa correta" é a parcela das 20 perguntas sem relação com o manual que a barreira recusa. As recusas são comparadas pelo valor bruto da nota, arredondado só ao imprimir. As 8 perguntas "near-domain" quase todas passam pela barreira (1 de 8 é recusada em 800/150): as palavras são próximas às do manual, e só o texto da resposta poderia dizer "não encontrei". Isso não tem cura no modo offline.
 
-**Como reproduzir os números.** A tabela vem de `uv run python -m src.rag.evaluation`. Os intervalos abaixo vêm de `uv run python -m src.rag.evaluation --bootstrap`, e as perguntas erradas, as recusas indevidas, a varredura do limiar e os tamanhos dos trechos em tokens vêm de `uv run python -m src.rag.evaluation --diagnostics`. Os dois últimos comandos só leem, não gravam no MLflow, e rodam offline com `HF_HUB_OFFLINE=1` quando o modelo de embeddings já está em cache.
+#### Híbrido contra denso (bootstrap pareado)
 
-**Sobre a escolha de 800/150.** Com as 65 perguntas, nenhuma configuração chega a hit@4 = 1,000, e a afirmação anterior de que 800/150 era "o menor tamanho com hit@4 = 100%" não vale mais. 800/150 erra 2 de 65 perguntas no top-4 (1200/150 erra 1 e 500/100 erra 2). O `--bootstrap` compara cada configuração com 800/150 pelas mesmas perguntas (bootstrap pareado, 5.000 reamostragens, semente 0, intervalo de 95% da diferença "outra menos 800/150"):
+`--compare-retrieval`, 800/150, as mesmas 65 perguntas, 5.000 reamostragens, semente 0, intervalo de 95% de "híbrido menos denso":
+
+| Métrica | Denso | Híbrido | Diferença [IC 95%] |
+|---|---:|---:|---:|
+| hit@1 | 0,692 | 0,831 | +0,138 [+0,046; +0,246] |
+| hit@4 | 0,969 | 0,969 | +0,000 [−0,046; +0,046] |
+| MRR | 0,805 | 0,891 | +0,086 [+0,024; +0,153] |
+
+O hit@1 e o MRR sobem com intervalo acima de 0. No hit@4 o intervalo contém 0: não há evidência de diferença com estas 65 perguntas (não é prova de equivalência).
+
+#### Escolha de 800/150
+
+`--bootstrap` compara cada configuração com 800/150 pelas mesmas perguntas (intervalo de 95% da diferença "outra menos 800/150"), com o híbrido:
 
 | Chunk | Overlap | Δ hit@4 [IC 95%] | Δ MRR [IC 95%] |
 |---:|---:|---:|---:|
-| 300 | 100 | −0,015 [−0,092; +0,046] | +0,056 [−0,031; +0,146] |
-| 300 | 150 | −0,015 [−0,077; +0,046] | +0,079 [+0,008; +0,154] |
-| 500 | 100 | +0,000 [−0,062; +0,062] | +0,041 [−0,033; +0,117] |
-| 500 | 150 | −0,015 [−0,077; +0,046] | +0,029 [−0,047; +0,106] |
-| 1200 | 100 | +0,015 [+0,000; +0,046] | +0,017 [+0,000; +0,038] |
-| 1200 | 150 | +0,015 [+0,000; +0,046] | +0,017 [+0,000; +0,038] |
+| 300 | 100 | +0,015 [+0,000; +0,046] | −0,029 [−0,078; +0,019] |
+| 300 | 150 | +0,000 [−0,046; +0,046] | +0,009 [−0,038; +0,063] |
+| 500 | 100 | +0,000 [−0,046; +0,046] | −0,041 [−0,090; +0,003] |
+| 500 | 150 | +0,000 [−0,046; +0,046] | −0,017 [−0,058; +0,022] |
+| 1200 | 100 | +0,015 [+0,000; +0,046] | +0,004 [−0,019; +0,027] |
+| 1200 | 150 | +0,015 [+0,000; +0,046] | +0,004 [−0,019; +0,027] |
 
-Um intervalo que contém 0 quer dizer apenas que não há evidência de diferença com estas 65 perguntas: não prova que as configurações sejam equivalentes, porque com tão poucas perguntas o teste tem pouco poder para achar diferenças pequenas. Todos os intervalos de hit@4 contêm 0 (o do 1200 toca o 0 no limite inferior). No MRR, só 300/150 fica acima de 800/150 (o intervalo não contém 0), porque põe a página certa em 1º lugar com mais frequência. 800/150 continua sendo a configuração de produção, sem mudança de código.
+Todos os intervalos contêm 0 ou tocam o 0 no limite: com estas 65 perguntas, não há evidência de diferença entre as configurações, e isso não prova que sejam equivalentes. O chunking de produção não foi alterado. Nenhuma configuração chega a hit@4 = 1,000; 800/150 erra 2 de 65 no top-4 ("What is the address of the router configuration page?", página 5, e "I cannot see my Wi-Fi network in the list on my phone", página 12). O maior trecho tem 205 tokens com 800/150 e 210 com 1200/150, nenhum acima da janela de 256 do modelo (`--diagnostics`).
 
-A justificativa anterior de que o 1200 "passa da janela de 256 tokens" também não se confirmou neste manual. A maior página tem 877 caracteres e o `--diagnostics` mostra que o maior trecho tem 205 tokens com 800/150 e 210 com 1200/150, nenhum acima de 256. Com 1200 há 15 trechos para 15 páginas, ou seja, um por página, e com 800 há 16, então só uma página é dividida. Em um manual maior, trechos de 1200 caracteres poderiam passar da janela.
+#### Limiar de relevância: varredura (800/150, híbrido)
 
-O **limiar de 0,30** foi calibrado com as 21 perguntas originais, escritas com as palavras do manual (menor similaridade dentro do escopo: 0,317). Com as perguntas novas, que usam as palavras do usuário, ele não separa mais as duas populações: a menor similaridade dentro do escopo cai para 0,159 e a maior fora do escopo sobe para 0,410 ("What is the warranty on a new car?"). Em 800/150, 7 das 65 perguntas do manual (10,8%) seriam recusadas pela barreira, mesmo com a página certa em 1º lugar em algumas, como "Can I power it with my old phone charger?" (0,194). Varredura do limiar em 800/150 (`--diagnostics`), recusa indevida / recusa correta: 0,20 → 3,1% / 85%; 0,25 → 6,2% / 90%; 0,30 → 10,8% / 95%; 0,35 → 23,1% / 95%. As perguntas novas foram escritas por quem mantém o projeto e ainda não são um conjunto independente: ajustar o limiar nelas daria um número otimista. Ajuste em `RAG_RELEVANCE_THRESHOLD`.
+`--diagnostics`. Colunas: recusa indevida (65 do manual), recusa correta (20 sem relação) e "near-domain" recusadas (8).
+
+| Limiar | Evidência: indevida | correta | near-domain | Cosseno do trecho (critério anterior): indevida | correta | near-domain |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0,30 | 0,015 | 0,85 | 0,000 | 0,123 | 0,95 | 0,125 |
+| 0,35 | 0,015 | 0,85 | 0,000 | 0,231 | 0,95 | 0,375 |
+| 0,40 | 0,031 | 0,85 | 0,000 | 0,400 | 0,95 | 0,375 |
+| **0,45** | **0,031** | **0,90** | 0,125 | — | — | — |
+| 0,50 | 0,077 | 0,95 | 0,500 | — | — | — |
+| 0,55 | 0,092 | 0,95 | 0,500 | — | — | — |
+| 0,60 | 0,185 | 1,00 | 0,500 | — | — | — |
+
+(O comando varre o cosseno do trecho só de 0,15 a 0,40, por isso os traços. Com busca densa, o cosseno em 0,30 dá 0,108 e 0,95: é o ponto de partida.) Escolhi 0,45: é o menor limiar que mantém a recusa correta em 90%, e a recusa indevida é a mesma de 0,40. 0,50 recusaria 95% das perguntas sem relação, mas também 7,7% das do manual e metade das "near-domain".
+
+Perguntas do manual ainda recusadas por engano em 0,45: "Where do I find the list of chapters and their pages?" (0,282) e "Can I power it with my old phone charger?" (0,380).
+
+#### Qualidade da resposta (`--answers`)
+
+`answer_hit` é 1 quando a resposta contém **todos** os termos esperados (sem diferenciar maiúsculas nem espaços); pergunta recusada ou "não encontrei" conta como erro. `answer_hit_any` (pelo menos um termo) dá o mesmo valor, 0,846. Resultado: 55 de 65. Os 10 erros:
+
+- 2 recusados por engano pela barreira (os mesmos da seção anterior);
+- 8 respondidos com outra frase do manual: "address of the router configuration page" (a página 5 nem volta no top-4), "What version of the document am I reading?", "Can I hang the router on the wall?", "Is it a bad idea to put the router inside a closet?", "Can I configure the router from my phone instead of a browser?", "How do I just reboot the router without losing my settings?", "I cannot see my Wi-Fi network in the list on my phone" e "The router feels very hot, what should I check?".
+
+Limitações: o respondedor offline não reescreve nem combina fatos; as respostas de três frases podem trazer uma vizinha que não era a pedida; as perguntas que davam respostas ruins são cobertas por testes (`tests/api/test_chat_quality.py`), mas isso verifica a regressão e não mede generalização.
+
+#### Roteamento
+
+`--routing` (precisa do modelo de triagem treinado; use `MODEL_PATH=...` se ele estiver em outro lugar). A regra do roteamento não foi alterada. Das 65 perguntas do manual, 62 (0,954) vão ao RAG (60 só com o classificador), e as 3 que não vão são as mesmas de antes. Dos 11 chamados não técnicos, 5 vão ao RAG, e 2 (0,182) recebem uma resposta do manual; os outros 3 são recusados pela barreira. O comando também varre duas regras alternativas, contando as perguntas respondidas pelo RAG:
+
+| Regra | Limiar | Manual respondidas | Não técnicas respondidas |
+|---|---:|---:|---:|
+| atual | — | 0,923 | 0,182 |
+| `classifier_min_relevance`: o classificador sozinho só leva ao RAG com esta evidência | 0,50 | 0,892 | 0,091 |
+| `classifier_min_relevance` | 0,60 | 0,785 | 0,091 |
+| `manual_match_on_evidence`: a regra 3 usa a nota de evidência em vez do cosseno | 0,50 | 0,954 | 0,273 |
+| `manual_match_on_evidence` | 0,65 | 0,954 | 0,182 |
+| `manual_match_on_evidence` | 0,70 | 0,938 | 0,182 |
+
+A primeira alternativa reduz as não técnicas respondidas, mas custa de 2 a 9 perguntas do manual. A segunda é melhor nas duas colunas em 0,65 (+2 perguntas do manual, nenhuma não técnica a mais), mas o resultado é instável: em 0,50 a 0,60 ela responde 1 chamado não técnico a mais, e o valor foi escolhido entre 7 limiares nas mesmas perguntas, com um ganho de 1 a 2 perguntas, o que está dentro do ruído de 65 perguntas. Adotá-la também trocaria o significado de `ROUTING_MANUAL_MATCH_THRESHOLD` (cosseno para evidência). Decisão: **não mudar o roteamento**, só documentar; a regra 3 por evidência é um candidato a validar com perguntas independentes.
+
+#### Avaliar um arquivo de perguntas externo
+
+```bash
+uv run python -m src.rag.evaluation --questions perguntas.json --details
+```
+
+O arquivo é uma lista JSON: `[{"question": "...", "group": "manual" | "out_of_scope" | "not_technical", "expected_page": 5, "expected_terms": ["E102"]}]`, com `expected_page` e `expected_terms` vazios (`null` / `[]`) fora do grupo `manual`. A saída traz hit@1, hit@4, MRR, `answer_hit`, recusa indevida, recusa correta e roteamento, e `--details` lista as perguntas que falharam. Os ajustes deste trabalho (limiar, pesos, respondedor) usaram só as perguntas do repositório, nenhum arquivo externo.
+
+#### Limitações
+
+- As perguntas e os termos esperados foram escritos por quem mantém o projeto, e o limiar de 0,45 e os pesos da nota de evidência foram ajustados nas mesmas perguntas. Os números acima são **otimistas** para perguntas novas. Os intervalos de 95% só valem para estas 65 perguntas.
+- 0,45 fica na fronteira: 2 perguntas sem relação passam, e 0,50 já recusa 7,7% do manual. Com 20 perguntas sem relação, uma só muda a recusa correta em 5 pontos.
+- A recusa por limiar não separa as perguntas "near-domain" (sobre roteadores, mas fora do manual).
+- `answer_hit` exige todos os termos esperados; ele mede se o fato aparece, não se a resposta é bem escrita nem se há frases a mais.
 
 ## Monitoramento de drift (Evidently AI)
 
