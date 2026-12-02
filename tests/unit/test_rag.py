@@ -227,9 +227,8 @@ class _ScoredIndex:
         self.scores, self.pages = scores, pages
 
     def search(self, query: str, k: int):
-        from types import SimpleNamespace
-
-        return [SimpleNamespace(page=self.pages.get(query, 1), score=self.scores[query])] * k
+        document = Document(page_content="", metadata={"page": self.pages.get(query, 1)})
+        return [Hit(document, self.scores[query])] * k
 
 
 def test_refusal_rate_uses_raw_scores_and_a_strict_threshold():
@@ -276,6 +275,7 @@ def test_question_outcomes_and_threshold_sweep_on_a_known_frame():
             "group": ["in_scope", "in_scope", "in_scope", "out_of_scope", "near_domain"],
             "rank": [1, 4, None, None, None],
             "best_score": [0.6, 0.28, 0.2, 0.1, 0.5],
+            "relevance": [0.6, 0.28, 0.2, 0.1, 0.5],
         }
     )
     hits, reciprocal = question_outcomes(frame)

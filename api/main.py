@@ -38,9 +38,10 @@ def default_chat_service() -> SupportChatService:
     """Builds the RAG from config: local embeddings, FAISS index of manuals/ (cached in models/vectorstore), LLM."""
     from src.rag.retrieval.vectorstore import ManualIndex, local_embeddings
 
+    embeddings = local_embeddings(EMBEDDING_MODEL)
     index = ManualIndex.from_folder(
         MANUALS_DIR,
-        local_embeddings(EMBEDDING_MODEL),
+        embeddings,
         CHUNK_SIZE,
         CHUNK_OVERLAP,
         cache_dir=VECTORSTORE_DIR,
@@ -48,7 +49,7 @@ def default_chat_service() -> SupportChatService:
     )
     return SupportChatService(
         index=index,
-        llm=llm_from_env(),
+        llm=llm_from_env(embeddings=embeddings),
         technical_queues=TECHNICAL_QUEUES,
         top_k=TOP_K,
         relevance_threshold=RELEVANCE_THRESHOLD,

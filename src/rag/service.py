@@ -5,7 +5,8 @@
 3. triage with the stage-1 classifier and retrieval in the FAISS index of the manuals;
 4. hybrid routing (src/rag/routing.py): RAG if the predicted queue is technical, a technical queue is a close
    second, or the manual matches strongly; otherwise the ticket is routed to its team, without the LLM;
-5. relevance guardrail: below the similarity threshold the question is out of the manual's scope, no LLM call;
+5. relevance guardrail: if no sentence of the retrieved excerpts is similar enough to the question (evidence score,
+   see src/rag/evidence.py) the question is out of the manual's scope, no LLM call;
 6. grounded answer from the LLM (prompt with the excerpts only);
 7. output guardrails (prompt leak, personal data, answer without citation).
 """
@@ -120,7 +121,7 @@ class SupportChatService:
         hits = self.index.search(text, k=self.top_k)
         outcome.routing = decide_route(
             prediction,
-            round(hits[0].score, 4) if hits else None,
+            round(max(hit.score for hit in hits), 4) if hits else None,
             self.technical_queues,
             self.top2_min_probability,
             self.manual_match_threshold,
@@ -133,7 +134,7 @@ class SupportChatService:
         logger.info("chat to_rag reason=%s category=%s", outcome.routing.reason, prediction.category)
 
         outcome.sources = [Source(h.source, h.page, _excerpt(h.document.page_content), round(h.score, 4)) for h in hits]
-        relevance = check_relevance(hits[0].score if hits else None, self.relevance_threshold)
+        relevance = check_relevance(max(hit.relevance for hit in hits) if hits else None, self.relevance_threshold)
         if relevance.blocked:
             outcome.status, outcome.answer, outcome.reason = "out_of_scope", relevance.message, relevance.reason
             outcome.sources = []

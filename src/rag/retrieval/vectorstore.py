@@ -1,7 +1,12 @@
 """FAISS index (in memory) over the manual chunks, with optional save/load in models/vectorstore.
 
 Embeddings are L2-normalized and the index uses inner product, so the score of a hit is its cosine similarity
-(higher is better, about -1..1) — the value the relevance guardrail compares with its threshold.
+(higher is better, about -1..1).
+
+With embeddings available the index is hybrid: chunks are ranked by reciprocal rank fusion of the dense cosine and
+BM25 (exact words and codes), and every hit also carries its evidence — the best sentence of the chunk for the
+question (src/rag/evidence.py) — which is what the relevance guardrail compares with its threshold. Without
+embeddings (or with hybrid=False) it is the plain dense index.
 """
 
 import hashlib
@@ -10,6 +15,7 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 
@@ -19,13 +25,22 @@ with warnings.catch_warnings():
     from langchain_community.vectorstores.utils import DistanceStrategy
 
 from src.rag.chunking.splitter import split_documents
+from src.rag.evidence import evidence_score, identifiers, stems
 from src.rag.ingestion.loader import load_manuals
+from src.rag.retrieval.lexical import Bm25Index, reciprocal_rank_fusion
+from src.rag.text_units import split_units
 
 
 @dataclass(frozen=True)
 class Hit:
     document: Document
-    score: float
+    score: float  # cosine similarity of the chunk
+    evidence: float | None = None  # best sentence of the chunk (cosine + word coverage); None without embeddings
+
+    @property
+    def relevance(self) -> float:
+        """The value the relevance guardrail compares with its threshold."""
+        return self.score if self.evidence is None else self.evidence
 
     @property
     def page(self) -> int:
@@ -60,10 +75,35 @@ def fingerprint(manuals_dir: Path, model_name: str, chunk_size: int, chunk_overl
 class ManualIndex:
     """Builds (or loads) the FAISS index of every PDF in a folder and answers similarity searches."""
 
-    def __init__(self, store: FAISS, chunk_count: int, fingerprint_value: str = ""):
+    def __init__(
+        self,
+        store: FAISS,
+        chunk_count: int,
+        fingerprint_value: str = "",
+        embeddings: Embeddings | None = None,
+        hybrid: bool = True,
+    ):
         self.store = store
         self.chunk_count = chunk_count
         self.fingerprint = fingerprint_value
+        self.embeddings = embeddings
+        self.hybrid = hybrid
+        if embeddings is not None:
+            self._prepare_sentences(embeddings)
+
+    def _prepare_sentences(self, embeddings: Embeddings) -> None:
+        """Embeds every sentence of every chunk once, and builds BM25 over the chunks."""
+        documents = [self.store.docstore.search(self.store.index_to_docstore_id[i]) for i in range(self.chunk_count)]
+        if [document.metadata.get("chunk_id") for document in documents] != list(range(self.chunk_count)):
+            raise ValueError("The index chunks must carry chunk_id 0..n-1 in index order (see split_documents).")
+        self._chunk_texts = [document.page_content for document in documents]
+        sentences = [[unit.text for unit in split_units(text)] for text in self._chunk_texts]
+        unique = sorted({text for chunk in sentences for text in chunk})
+        vectors = np.array(embeddings.embed_documents(unique), dtype=float).reshape(len(unique), -1)
+        vectors /= np.linalg.norm(vectors, axis=1, keepdims=True).clip(min=1e-12)
+        by_text = dict(zip(unique, vectors, strict=True))
+        self._sentences = [[(text, by_text[text]) for text in chunk] for chunk in sentences]
+        self._bm25 = Bm25Index(self._chunk_texts)
 
     @classmethod
     def from_folder(
@@ -74,20 +114,48 @@ class ManualIndex:
         chunk_overlap: int,
         cache_dir: Path | None = None,
         model_name: str = "",
+        hybrid: bool = True,
     ) -> "ManualIndex":
         key = fingerprint(manuals_dir, model_name, chunk_size, chunk_overlap)
         meta_file = cache_dir / "index.json" if cache_dir else None
         if meta_file and meta_file.exists() and json.loads(meta_file.read_text()).get("fingerprint") == key:
             # Our own file, written below: FAISS keeps the docstore as a pickle, so loading needs this opt-in.
             store = FAISS.load_local(str(cache_dir), embeddings, allow_dangerous_deserialization=True)
-            return cls(store, store.index.ntotal, key)
+            return cls(store, store.index.ntotal, key, embeddings, hybrid)
         chunks = split_documents(load_manuals(manuals_dir), chunk_size, chunk_overlap)
         store = build_index(chunks, embeddings)
         if cache_dir:
             cache_dir.mkdir(parents=True, exist_ok=True)
             store.save_local(str(cache_dir))
             meta_file.write_text(json.dumps({"fingerprint": key, "chunks": len(chunks), "model": model_name}))
-        return cls(store, len(chunks), key)
+        return cls(store, len(chunks), key, embeddings, hybrid)
 
     def search(self, query: str, k: int) -> list[Hit]:
-        return [Hit(doc, float(score)) for doc, score in self.store.similarity_search_with_score(query, k=k)]
+        if self.embeddings is None:
+            return [Hit(doc, float(score)) for doc, score in self.store.similarity_search_with_score(query, k=k)]
+        query_vector = np.array(self.embeddings.embed_query(query), dtype=float)
+        query_vector /= max(float(np.linalg.norm(query_vector)), 1e-12)
+        ranked = self.store.similarity_search_with_score_by_vector(list(query_vector), k=self.chunk_count)
+        cosine = np.zeros(self.chunk_count)
+        documents: list[Document | None] = [None] * self.chunk_count
+        for document, score in ranked:
+            position = int(document.metadata["chunk_id"])
+            cosine[position], documents[position] = float(score), document
+        order = list(np.argsort(-cosine, kind="stable"))
+        if self.hybrid:
+            fused = reciprocal_rank_fusion([cosine, self._bm25.scores(query)])
+            order = sorted(order, key=lambda position: (-fused[position], -cosine[position]))
+        question_stems, question_ids = frozenset(stems(query)), identifiers(query)
+        hits = []
+        for position in order[:k]:
+            best = max(
+                (
+                    evidence_score(
+                        float(vector @ query_vector), question_stems, text, question_identifiers=question_ids
+                    )
+                    for text, vector in self._sentences[position]
+                ),
+                default=float(cosine[position]),
+            )
+            hits.append(Hit(documents[position], float(cosine[position]), best))
+        return hits

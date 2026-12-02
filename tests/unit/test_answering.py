@@ -1,0 +1,305 @@
+"""Sentence units, evidence score, BM25, extractive answers, hybrid index and the question file."""
+
+import json
+
+import numpy as np
+import pytest
+from langchain_core.documents import Document
+
+from src.rag.evidence import coverage, evidence_score, identifiers, stem, stems
+from src.rag.generation.extractive import compose_answer, parse_prompt, rank_units, select_units
+from src.rag.generation.llm import llm_from_env
+from src.rag.generation.offline import ExtractiveDemoChatModel
+from src.rag.generation.prompt import ANSWER_PROMPT, NOT_FOUND_ANSWER, format_context
+from src.rag.retrieval.lexical import Bm25Index, reciprocal_rank_fusion
+from src.rag.retrieval.vectorstore import Hit
+from src.rag.service import SupportChatService
+from src.rag.text_units import split_units
+from tests.fakes import BagOfWordsEmbeddings, StubPredictor
+
+TECHNICAL = frozenset({"Technical Support", "IT Support", "Product Support", "Service Outages and Maintenance"})
+
+RESET_PAGE = (
+    "9. Reset and Recovery\n"
+    "Restart (reboot): press the ON/OFF button, wait 10 seconds and press it again. Settings are kept.\n"
+    "Factory reset: with the router powered on, press and hold the recessed RESET button with a paper\n"
+    "clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes.\n"
+    "All custom settings are erased."
+)
+ERROR_PAGE = (
+    "12. Error Codes\n"
+    "Error codes are shown on the Dashboard and in the Orbitlink Home app.\n"
+    "Code Meaning What to do\n"
+    "E101 WAN cable not detected Connect the modem to the blue WAN port\n"
+    "E102 PPPoE authentication failed Check the PPPoE user name and password\n"
+    "E201 Firmware file invalid or corrupted Download the .bin file again\n"
+    "E301 Overheating protection activated Improve ventilation; router reduces power"
+)
+
+
+def test_units_drop_the_section_title_and_rebuild_wrapped_sentences():
+    units = split_units(RESET_PAGE)
+    assert [unit.kind for unit in units] == ["sentence"] * 5
+    assert units[0].text == "Restart (reboot): press the ON/OFF button, wait 10 seconds and press it again."
+    assert units[1].text == "Settings are kept."
+    assert (
+        units[2].text.startswith("Factory reset: with the router powered on") and "paper clip for 10" in units[2].text
+    )
+    assert not any("Reset and Recovery" in unit.text for unit in units)
+
+
+def test_table_rows_are_units_and_the_header_row_is_dropped():
+    units = split_units(ERROR_PAGE)
+    assert units[0].kind == "sentence" and units[0].text.startswith("Error codes are shown")
+    assert [unit.kind for unit in units[1:]] == ["row"] * 4
+    assert units[2].text == "E102 PPPoE authentication failed Check the PPPoE user name and password"
+    assert not any(unit.text.startswith("Code Meaning") for unit in units)
+
+
+def test_two_short_lines_are_prose_not_a_table():
+    units = split_units(
+        "Orbitlink AX3000 Dual-Band Router — User\nManual\nDocument version 2.1. This manual covers rev B."
+    )
+    assert [unit.kind for unit in units] == ["sentence"] * 2
+    assert units[0].text == "Orbitlink AX3000 Dual-Band Router — User Manual Document version 2.1."
+
+
+def test_stems_and_coverage():
+    assert stem("networks") == "network" and stem("e102") == "e102" and stem("2.4") == "2.4"
+    assert stems("How do I change the Wi-Fi passwords?") == ["change", "wi", "fi", "password"]
+    question = frozenset(stems("reset the router password"))
+    assert coverage(question, "Reset the administrator password") == pytest.approx(2 / 3)
+    assert coverage(frozenset(), "anything") == 0.0
+    assert identifiers("E102 and WPA3 on 192.168.50.1 in 2.4 GHz, chapter 9") == {"e102", "wpa3", "192.168.50.1"}
+
+
+def test_evidence_score_adds_coverage_and_identifier_bonus():
+    question = frozenset(stems("what does E102 mean"))
+    plain = evidence_score(0.5, question, "PPPoE authentication failed")
+    with_code = evidence_score(
+        0.5, question, "E102 PPPoE authentication failed", question_identifiers=identifiers("E102")
+    )
+    assert plain == 0.5
+    assert with_code == pytest.approx(0.5 + 0.25 * (1 / 2) + 0.30)  # 1 of the 2 content words, plus the code
+
+
+def test_bm25_ranks_the_exact_word_first_and_rrf_ignores_zero_scores():
+    index = Bm25Index(["restart the modem", "hold the RESET button with a paper clip", "guest network settings"])
+    scores = index.scores("paper clip reset")
+    assert int(np.argmax(scores)) == 1 and scores[0] == 0 == scores[2]
+    assert index.scores("zebra").tolist() == [0.0, 0.0, 0.0]
+    fused = reciprocal_rank_fusion([np.array([0.9, 0.5, 0.1]), np.array([0.0, 0.0, 0.0])])
+    assert fused[0] > fused[1] > fused[2] > 0  # the all-zero ranking gave no votes
+    only_second = reciprocal_rank_fusion([np.array([0.0, 0.7, 0.0])])
+    assert only_second.tolist() == [0.0, 1 / 61, 0.0]
+
+
+def excerpts():
+    return [(10, RESET_PAGE), (13, ERROR_PAGE)]
+
+
+def test_prompt_round_trip_with_the_real_prompt_format():
+    class FakeHit:
+        def __init__(self, page, text):
+            self.page, self.source, self.document = page, "manual.pdf", Document(page_content=text)
+
+    prompt = ANSWER_PROMPT.invoke(
+        {"context": format_context([FakeHit(10, RESET_PAGE), FakeHit(13, ERROR_PAGE)]), "question": "How do I reset?"}
+    )
+    parsed, question = parse_prompt(str(prompt.to_messages()[-1].content))
+    assert [page for page, _ in parsed] == [10, 13] and parsed[0][1] == RESET_PAGE and question == "How do I reset?"
+
+
+def test_lexical_ranking_picks_the_factory_reset_sentence_not_the_reboot():
+    ranked = rank_units("How do I factory reset the router with a paper clip?", excerpts())
+    answer = compose_answer(select_units(ranked))
+    assert "paper clip" in answer and answer.endswith("[page 10]")
+    assert "Restart (reboot)" not in answer
+
+
+def test_table_questions_return_only_the_row_asked_for_with_its_page():
+    answer = compose_answer(select_units(rank_units("What does error code E201 mean?", excerpts())))
+    assert answer == "E201 Firmware file invalid or corrupted Download the .bin file again [page 13]"
+
+
+def test_selection_is_capped_ordered_by_page_then_position_and_cites_every_page():
+    ranked = rank_units("reset error code paper clip E102", excerpts())
+    selected = select_units(ranked, max_units=3, margin=10.0)
+    assert len(selected) == 3
+    answer = compose_answer(selected)
+    assert answer.count("[page") == len({candidate.page for candidate in selected})
+    assert select_units([], 3, 0.1) == [] and compose_answer([]) == ""
+    one = select_units(ranked, max_units=1)
+    assert len(one) == 1 and one[0] == ranked[0]
+
+
+def test_offline_model_without_embeddings_answers_from_the_prompt_and_keeps_the_citation():
+    prompt = ANSWER_PROMPT.invoke(
+        {"context": f"[page 10] (m.pdf)\n{RESET_PAGE}", "question": "paper clip factory reset"}
+    )
+    answer = ExtractiveDemoChatModel().invoke(prompt).content
+    assert "paper clip" in answer and "[page 10]" in answer and "9. Reset" not in answer
+
+
+def test_offline_model_with_embeddings_caches_vectors_and_says_not_found_without_excerpts():
+    model = llm_from_env("offline", embeddings=BagOfWordsEmbeddings())
+    prompt = ANSWER_PROMPT.invoke({"context": f"[page 13] (m.pdf)\n{ERROR_PAGE}", "question": "error E301 overheating"})
+    first = model.invoke(prompt).content
+    cached = len(model._vectors)
+    assert "[page 13]" in first and "Overheating" in first and cached > 0
+    assert model.invoke(prompt).content == first and len(model._vectors) == cached
+    empty = ANSWER_PROMPT.invoke({"context": "", "question": "anything"})
+    assert model.invoke(empty).content == NOT_FOUND_ANSWER
+
+
+class FixedIndex:
+    """Index stand-in: one hit with the given chunk cosine and evidence."""
+
+    chunk_count = 1
+
+    def __init__(self, score, evidence):
+        self.hit = Hit(Document(page_content=RESET_PAGE, metadata={"page": 10, "source": "m.pdf"}), score, evidence)
+
+    def search(self, query, k):
+        return [self.hit]
+
+
+def chat(index, question="factory reset paper clip"):
+    service = SupportChatService(index, llm_from_env("offline"), TECHNICAL, 4, relevance_threshold=0.45)
+    return service.answer(question, StubPredictor("Technical Support"))
+
+
+def test_the_relevance_guardrail_uses_the_evidence_not_the_chunk_cosine():
+    refused = chat(FixedIndex(score=0.9, evidence=0.2))
+    assert refused.status == "out_of_scope" and refused.sources == []
+    answered = chat(FixedIndex(score=0.1, evidence=0.6))
+    assert answered.status == "answered" and "[page 10]" in answered.answer
+    # a hit without evidence (plain dense index) falls back to its cosine
+    assert chat(FixedIndex(score=0.2, evidence=None)).status == "out_of_scope"
+    assert chat(FixedIndex(score=0.5, evidence=None)).status == "answered"
+
+
+def test_hybrid_index_returns_cosine_and_evidence_and_dense_order_is_kept_when_not_hybrid(manual_dir):
+    from src.config import CHUNK_OVERLAP, CHUNK_SIZE
+    from src.rag.retrieval.vectorstore import ManualIndex
+
+    embeddings = BagOfWordsEmbeddings()
+    hybrid = ManualIndex.from_folder(manual_dir, embeddings, CHUNK_SIZE, CHUNK_OVERLAP)
+    dense = ManualIndex.from_folder(manual_dir, embeddings, CHUNK_SIZE, CHUNK_OVERLAP, hybrid=False)
+    question = "What does error code E201 mean?"
+    hybrid_hits, dense_hits = hybrid.search(question, 4), dense.search(question, 4)
+    assert hybrid_hits[0].page == 13 and all(hit.evidence is not None for hit in hybrid_hits)
+    assert [hit.score for hit in dense_hits] == sorted((hit.score for hit in dense_hits), reverse=True)
+    assert all(-1.0 <= hit.score <= 1.0 for hit in hybrid_hits)
+    # the identifier in the question gives the sentence that names it a clear lead
+    assert max(hit.evidence for hit in hybrid_hits) > max(hit.score for hit in hybrid_hits) + 0.3
+
+
+def test_plain_dense_index_without_embeddings_still_works(manual_dir):
+    from src.config import CHUNK_OVERLAP, CHUNK_SIZE
+    from src.rag.chunking.splitter import split_documents
+    from src.rag.ingestion.loader import load_manuals
+    from src.rag.retrieval.vectorstore import ManualIndex, build_index
+
+    chunks = split_documents(load_manuals(manual_dir), CHUNK_SIZE, CHUNK_OVERLAP)
+    index = ManualIndex(build_index(chunks, BagOfWordsEmbeddings()), len(chunks))
+    hits = index.search("factory reset", 3)
+    assert len(hits) == 3 and all(hit.evidence is None and hit.relevance == hit.score for hit in hits)
+
+
+def test_question_file_validation_and_metrics(tmp_path, manual_index):
+    from src.rag.evaluation import evaluate_question_file, load_question_file
+
+    good = [
+        {
+            "question": "How do I factory reset with the RESET button and a paper clip?",
+            "group": "manual",
+            "expected_page": 10,
+            "expected_terms": ["paper clip"],
+        },
+        {"question": "What does error code E201 mean?", "group": "manual", "expected_page": 13},
+        {"question": "zzz qqq xxx", "group": "out_of_scope", "expected_page": None, "expected_terms": []},
+        {"question": "I want a refund", "group": "not_technical"},
+    ]
+    path = tmp_path / "questions.json"
+    path.write_text(json.dumps(good))
+    questions = load_question_file(path)
+    assert [q.group for q in questions] == ["manual", "manual", "out_of_scope", "not_technical"]
+    assert questions[1].expected_terms == () and questions[3].expected_page is None
+
+    llm = llm_from_env("offline", embeddings=BagOfWordsEmbeddings())
+    service = SupportChatService(manual_index, llm, TECHNICAL, 4, 0.45)
+    frame, metrics = evaluate_question_file(service, StubPredictor("Billing and Payments"), questions, threshold=0.45)
+    assert metrics["n_manual"] == 2 and metrics["n_out_of_scope"] == 1 and metrics["n_not_technical"] == 1
+    assert metrics["hit_at_1"] == 1.0 and metrics["hit_at_4"] == 1.0 and metrics["mrr"] == 1.0
+    assert metrics["answer_hit"] == 1.0  # only the question that has expected_terms counts
+    assert metrics["correct_refusal_rate"] == 1.0
+    assert metrics["not_technical_routed_to_team_rate"] == 1.0 and metrics["not_technical_answered_rate"] == 0.0
+    # without a predictor the routing metrics are absent, and empty labels give None rather than a made-up zero
+    _, no_routing = evaluate_question_file(service, None, questions[2:3], threshold=0.45)
+    assert "manual_to_rag_rate" not in no_routing and no_routing["hit_at_1"] is None and no_routing["mrr"] is None
+
+
+@pytest.mark.parametrize(
+    "item, message",
+    [
+        ({"question": "", "group": "manual"}, "question"),
+        ({"question": "q", "group": "other"}, "group"),
+        ({"question": "q", "group": "manual", "expected_page": 0}, "expected_page"),
+        ({"question": "q", "group": "manual", "expected_page": True}, "expected_page"),
+        ({"question": "q", "group": "manual", "expected_terms": "paper clip"}, "expected_terms"),
+        ({"question": "q", "group": "manual", "expected_terms": [""]}, "expected_terms"),
+    ],
+)
+def test_question_file_rejects_malformed_items(tmp_path, item, message):
+    from src.rag.evaluation import load_question_file
+
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps([item]))
+    with pytest.raises(ValueError, match=message):
+        load_question_file(path)
+    path.write_text("[]")
+    with pytest.raises(ValueError, match="non-empty"):
+        load_question_file(path)
+
+
+def test_the_rank_of_the_excerpt_breaks_ties_between_equal_sentences():
+    question = "Can I use the router as a mesh node?"
+    same = "Mount the router with the ports facing down."
+    assert rank_units(question, [(6, same), (4, same)])[0].page == 6
+    assert rank_units(question, [(4, same), (6, same)])[0].page == 4
+    # a sentence that covers all the question's words still beats a generic one from the first excerpt
+    pages = [(4, same), (6, "A mesh node can use the router as a mesh system.")]
+    assert rank_units(question, pages)[0].page == 6
+
+
+def test_routing_sweep_on_a_known_frame():
+    import pandas as pd
+
+    from src.rag.evaluation import routing_sweep
+
+    frame = pd.DataFrame(
+        {
+            "group": ["manual"] * 4 + ["non_technical"] * 2,
+            "relevance": [0.9, 0.6, 0.5, 0.2, 0.55, 0.9],
+            "rag_after": [True, True, False, True, True, False],
+            "reason_after": [
+                "classifier",
+                "manual_match",
+                "not_technical",
+                "classifier",
+                "classifier",
+                "not_technical",
+            ],
+        }
+    )
+    sweep = routing_sweep(frame, relevance_threshold=0.45, thresholds=(0.7,)).set_index(["rule", "threshold"])
+    current = sweep.loc[("current", sweep.index.get_level_values(1)[0])]
+    # manual: sent to the RAG = rows 0, 1, 3; answered (evidence >= 0.45) = rows 0, 1 → 2 of 4
+    assert current["manual_answered"] == 0.5 and current["non_technical_answered"] == 0.5
+    # a classifier-only route needs evidence 0.7: row 1 keeps its manual_match, the non-technical ticket is dropped
+    demoted = sweep.loc[("classifier_min_relevance", 0.7)]
+    assert demoted["manual_answered"] == 0.5 and demoted["non_technical_answered"] == 0.0
+    # evidence >= 0.7 sends row 0 (already routed) and the second non-technical ticket (0.9) to the RAG
+    on_evidence = sweep.loc[("manual_match_on_evidence", 0.7)]
+    assert on_evidence["manual_answered"] == 0.5 and on_evidence["non_technical_answered"] == 1.0

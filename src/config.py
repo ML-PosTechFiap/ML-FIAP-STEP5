@@ -71,11 +71,12 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM
 CHUNK_SIZE = int(os.getenv("RAG_CHUNK_SIZE", "800"))
 CHUNK_OVERLAP = int(os.getenv("RAG_CHUNK_OVERLAP", "150"))
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
-# Cosine similarity of the best chunk below which the question is out of the manual's scope (no LLM call).
-# Calibrated with the first 21 questions (800/150: lowest in-scope best score 0.317, highest out-of-scope 0.292).
-# With the 65-question set it no longer separates the groups: 10.8% of in-scope questions score below 0.30 and the
-# highest unrelated question scores 0.410 (see the README, "Avaliação do retrieval").
-RELEVANCE_THRESHOLD = float(os.getenv("RAG_RELEVANCE_THRESHOLD", "0.30"))
+# Evidence score below which the question is out of the manual's scope (no LLM call). The score is that of the best
+# sentence among the retrieved excerpts: its cosine to the question plus 0.25 × the share of the question's words it
+# contains (src/rag/evidence.py). It replaced the cosine of whole chunks, whose 0.30 threshold refused 10.8% of the
+# in-scope questions of the 65-question set; 0.45 is the middle of the gap between the highest of the two hardest
+# unrelated questions and the third lowest in-scope question (README, "Avaliação do retrieval", sweep by command).
+RELEVANCE_THRESHOLD = float(os.getenv("RAG_RELEVANCE_THRESHOLD", "0.45"))
 
 # LLM: provider and model by environment variable; keys only from the environment (.env, never in git).
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").lower()

@@ -14,13 +14,13 @@ class LLMUnavailableError(RuntimeError):
     pass
 
 
-def llm_from_env(provider: str = LLM_PROVIDER, model: str = LLM_MODEL) -> BaseChatModel | None:
+def llm_from_env(provider: str = LLM_PROVIDER, model: str = LLM_MODEL, embeddings=None) -> BaseChatModel | None:
     if provider not in KEY_VARIABLES:
         raise ValueError(f"LLM_PROVIDER inválido: {provider!r}. Use 'gemini', 'openai' ou 'offline'.")
     if provider == "offline":
         from src.rag.generation.offline import ExtractiveDemoChatModel
 
-        return ExtractiveDemoChatModel()
+        return ExtractiveDemoChatModel(embeddings=embeddings)
     if not os.getenv(KEY_VARIABLES[provider]):
         return None
     model = model or DEFAULT_LLM_MODELS[provider]
