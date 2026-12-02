@@ -218,12 +218,89 @@ def test_eval_questions_cover_every_manual_page_without_duplicates():
     assert len(texts) == len(set(texts))
 
 
-def test_evaluation_reports_refusal_rates_by_group(manual_index):
-    from src.rag.evaluation import NEAR_DOMAIN_QUESTIONS, OUT_OF_SCOPE_QUESTIONS, evaluate
+class _ScoredIndex:
+    """Stand-in for ManualIndex: returns fixed scores per question, with the expected page first."""
 
-    result = evaluate(manual_index, top_k=4, chunk_size=800, chunk_overlap=150)
-    groups = result.per_question["group"].value_counts().to_dict()
-    assert groups["out_of_scope"] == len(OUT_OF_SCOPE_QUESTIONS)
-    assert groups["near_domain"] == len(NEAR_DOMAIN_QUESTIONS)
-    for rate in (result.false_refusal_rate, result.correct_refusal_rate, result.near_domain_refusal_rate):
-        assert 0.0 <= rate <= 1.0
+    chunk_count = 0
+
+    def __init__(self, scores: dict[str, float], pages: dict[str, int]):
+        self.scores, self.pages = scores, pages
+
+    def search(self, query: str, k: int):
+        from types import SimpleNamespace
+
+        return [SimpleNamespace(page=self.pages.get(query, 1), score=self.scores[query])] * k
+
+
+def test_refusal_rate_uses_raw_scores_and_a_strict_threshold():
+    from src.rag.evaluation import refusal_rate
+
+    # 0.29996 rounds to 0.3000 at four decimals: it must still count as refused; 0.30 itself is not below 0.30.
+    assert refusal_rate([0.29996, 0.30, 0.31], 0.30) == 1 / 3
+    assert refusal_rate([], 0.30) == 0.0
+
+
+def test_evaluation_refusal_rates_have_exact_values():
+    from src.rag.evaluation import EVAL_QUESTIONS, NEAR_DOMAIN_QUESTIONS, OUT_OF_SCOPE_QUESTIONS, evaluate
+
+    scores = {question: 0.5 for question, _ in EVAL_QUESTIONS}
+    scores[EVAL_QUESTIONS[0][0]] = 0.29996  # in scope, just below the threshold: 1 false refusal of 65
+    scores.update({question: 0.4 for question in OUT_OF_SCOPE_QUESTIONS})
+    for question in OUT_OF_SCOPE_QUESTIONS[:5]:
+        scores[question] = 0.2  # 5 of 20 unrelated questions refused
+    scores.update({question: 0.5 for question in NEAR_DOMAIN_QUESTIONS})
+    scores[NEAR_DOMAIN_QUESTIONS[0]] = 0.1
+    scores[NEAR_DOMAIN_QUESTIONS[1]] = 0.1
+    scores[NEAR_DOMAIN_QUESTIONS[2]] = 0.30  # exactly at the threshold: not refused → 2 of 8 refused
+    index = _ScoredIndex(scores, dict(EVAL_QUESTIONS))
+
+    result = evaluate(index, top_k=4, chunk_size=800, chunk_overlap=150, threshold=0.30)
+
+    assert len(EVAL_QUESTIONS) == 65 and len(OUT_OF_SCOPE_QUESTIONS) == 20 and len(NEAR_DOMAIN_QUESTIONS) == 8
+    assert result.false_refusal_rate == 1 / 65
+    assert result.correct_refusal_rate == 0.25
+    assert result.near_domain_refusal_rate == 0.25
+    assert result.hit_at_1 == result.hit_at_k == result.mrr == 1.0
+    assert result.per_question["best_score"].iloc[0] == 0.29996  # stored raw, rounded only when printed or saved
+    assert result.min_in_scope == 0.29996 and result.max_out_of_scope == 0.4
+
+
+def test_question_outcomes_and_threshold_sweep_on_a_known_frame():
+    import pandas as pd
+
+    from src.rag.evaluation import question_outcomes, threshold_sweep
+
+    frame = pd.DataFrame(
+        {
+            "in_scope": [True, True, True, False, False],
+            "group": ["in_scope", "in_scope", "in_scope", "out_of_scope", "near_domain"],
+            "rank": [1, 4, None, None, None],
+            "best_score": [0.6, 0.28, 0.2, 0.1, 0.5],
+        }
+    )
+    hits, reciprocal = question_outcomes(frame)
+    assert hits.tolist() == [1.0, 1.0, 0.0] and reciprocal.tolist() == [1.0, 0.25, 0.0]
+    sweep = threshold_sweep(frame, thresholds=(0.25, 0.3)).set_index("threshold")
+    assert sweep.loc[0.25].to_dict() == {"false_refusal": 1 / 3, "correct_refusal": 1.0, "near_domain_refused": 0.0}
+    assert sweep.loc[0.3].to_dict() == {"false_refusal": 2 / 3, "correct_refusal": 1.0, "near_domain_refused": 0.0}
+
+
+def test_paired_bootstrap_is_deterministic_and_detects_a_real_difference():
+    import pytest
+
+    from src.rag.evaluation import paired_bootstrap
+
+    same = paired_bootstrap([1, 0, 1, 1], [1, 0, 1, 1])
+    assert (same.mean, same.low, same.high) == (0.0, 0.0, 0.0)
+
+    always_better = paired_bootstrap([0.0] * 10, [1.0] * 10)
+    assert (always_better.mean, always_better.low, always_better.high) == (1.0, 1.0, 1.0)
+
+    one_of_ten = paired_bootstrap([0.0] * 10, [1.0] + [0.0] * 9)  # a single question differs
+    assert one_of_ten.mean == pytest.approx(0.1)
+    assert one_of_ten.low == 0.0  # 0.9**10 = 35% of resamples miss that question: the interval contains 0
+    assert 0.1 < one_of_ten.high <= 0.5
+    assert paired_bootstrap([0.0] * 10, [1.0] + [0.0] * 9) == one_of_ten  # fixed seed → same numbers
+
+    with pytest.raises(ValueError):
+        paired_bootstrap([], [])
