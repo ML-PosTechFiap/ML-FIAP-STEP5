@@ -310,3 +310,47 @@ def test_paired_bootstrap_is_deterministic_and_detects_a_real_difference():
         paired_bootstrap([1.0, 0.0, 0.0], [0.0])
     with pytest.raises(ValueError):
         paired_bootstrap([[0.0, 1.0]], [[1.0, 0.0]])  # only 1-D inputs
+
+
+def test_expected_terms_cover_every_eval_question_and_are_short():
+    from src.rag.evaluation import EVAL_QUESTIONS, EXPECTED_TERMS
+
+    assert set(EXPECTED_TERMS) == {question for question, _ in EVAL_QUESTIONS}
+    assert all(1 <= len(terms) <= 3 and all(len(term) <= 40 for term in terms) for terms in EXPECTED_TERMS.values())
+
+
+def test_expected_terms_appear_on_the_expected_page(manual_dir):
+    from src.rag.evaluation import EVAL_QUESTIONS, EXPECTED_TERMS, normalize_text
+
+    pages = {page.metadata["page"]: normalize_text(page.page_content) for page in load_manuals(manual_dir)}
+    for question, page in EVAL_QUESTIONS:
+        for term in EXPECTED_TERMS[question]:
+            assert normalize_text(term) in pages[page], (question, term)
+
+
+def test_terms_found_ignores_case_and_spacing_and_needs_all_terms_for_answer_hit():
+    from src.rag.evaluation import terms_found
+
+    assert terms_found("Hold the  RESET button\nwith a Paper Clip.", ("paper clip", "reset button")) == (True, True)
+    assert terms_found("Use a paper clip.", ("paper clip", "10 seconds")) == (False, True)
+    assert terms_found("Nothing here", ("paper clip",)) == (False, False)
+    assert terms_found("anything", ()) == (False, False)
+
+
+def test_answer_hit_counts_refused_questions_as_misses(manual_index):
+    from src.rag.evaluation import answer_metrics, evaluate_answers
+
+    llm = RecordingChatModel(answers=["Hold the RESET button with a paper clip for 10 seconds [page 10]."])
+    questions = [("How do I factory reset with the RESET button?", ("paper clip",))]
+    answered = evaluate_answers(service(manual_index, llm), questions)
+    assert answered["answer_hit"].tolist() == [True] and answer_metrics(answered)["answer_hit"] == 1.0
+    refused = evaluate_answers(service(manual_index, llm, threshold=0.99), questions)
+    assert refused["status"].tolist() == ["out_of_scope"] and refused["answer_hit"].tolist() == [False]
+    assert answer_metrics(refused) == {
+        "answer_hit": 0.0,
+        "answer_hit_any": 0.0,
+        "answered_rate": 0.0,
+        "answer_hit_when_answered": 0.0,
+        "mean_answer_words": 0.0,
+    }
+    assert answer_metrics(answered)["mean_answer_words"] == 13.0  # "Hold the RESET button ... [page 10]."

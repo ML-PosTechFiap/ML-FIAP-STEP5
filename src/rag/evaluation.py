@@ -5,6 +5,7 @@ Usage: uv run python -m src.rag.evaluation [--configs 300:100,500:100,800:150]
        uv run python -m src.rag.evaluation --routing      (hybrid routing of /chat, before vs after)
        uv run python -m src.rag.evaluation --bootstrap    (paired bootstrap of hit@k and MRR against production)
        uv run python -m src.rag.evaluation --diagnostics  (misses, refusals, threshold sweep, chunk tokens)
+       uv run python -m src.rag.evaluation --answers      (answer_hit of the offline answerer through /chat's service)
 
 Each chunking configuration is one run in the MLflow experiment "rag-eval": hit@1, hit@k, MRR, the similarity of
 in-scope and out-of-scope questions and the suggested threshold, plus a per-question CSV. Every printed line and
@@ -31,11 +32,15 @@ from src.config import (
     MLFLOW_DIR,
     MLFLOW_TRACKING_URI,
     RELEVANCE_THRESHOLD,
+    TECHNICAL_QUEUES,
     TOP_K,
 )
+from src.ml.prediction.predictor import Prediction
 from src.rag.chunking.splitter import split_documents
+from src.rag.generation.llm import llm_from_env
 from src.rag.ingestion.loader import load_manuals
 from src.rag.retrieval.vectorstore import ManualIndex, build_index, local_embeddings
+from src.rag.service import SupportChatService
 
 EXPERIMENT = "rag-eval"
 # The same overlaps for every chunk size, so rows are comparable (chunk and overlap are one configuration).
@@ -118,6 +123,76 @@ EVAL_QUESTIONS: list[tuple[str, int]] = [
     ("What days and hours is support open?", 15),
     ("What should I write down before I contact support?", 15),
 ]
+
+# Short terms the answer must contain, taken from the manual text (case and spacing ignored). `answer_hit` is
+# the share of questions whose answer contains ALL the terms of its entry; `answer_hit_any` needs at least one.
+EXPECTED_TERMS: dict[str, tuple[str, ...]] = {
+    "What power adapter should I use with the router?": ("12 V",),
+    "What comes in the box?": ("quick start guide",),
+    "What is the speed of the WAN port?": ("2.5 Gbps",),
+    "Can I connect a printer to the USB port?": ("not supported",),
+    "Which port do I connect the modem to?": ("blue WAN port",),
+    "Where is the best place to put the router?": ("elevated",),
+    "What is the address of the router configuration page?": ("192.168.50.1",),
+    "How long must the administrator password be?": ("10 characters",),
+    "How do I change the Wi-Fi password?": ("Settings > Wireless",),
+    "How do I add another router as a mesh node?": ("WPS button",),
+    "How do I enable remote management?": ("Remote Access",),
+    "How long can a guest network stay active?": ("4 hours",),
+    "Can I turn off automatic firmware updates? When does the router check for updates?": ("3:00 AM",),
+    "What happens if I unplug the router during a firmware update?": ("recovery",),
+    "How do I factory reset the router?": ("paper clip",),
+    "How do I recover the router after a failed firmware update?": ("15 seconds",),
+    "What does a solid amber Internet LED mean?": ("no internet access",),
+    "I forgot the administrator password, what should I do?": ("no password recovery",),
+    "What does error code E102 mean?": ("PPPoE authentication failed",),
+    "How many devices can be connected at the same time?": ("128",),
+    "How long is the warranty?": ("2-year",),
+    "Which hardware revision and firmware generation does this guide apply to?": ("revision B",),
+    "What version of the document am I reading?": ("2.1",),
+    "Where do I find the list of chapters and their pages?": ("Contents",),
+    "How far should I stay from the router while it is running?": ("20 cm",),
+    "Can I power it with my old phone charger?": ("different adapter",),
+    "Is the router fine in a very humid room?": ("90%",),
+    "Where is the WPS button on the router?": ("side panel",),
+    "How many LAN ports are there and what colour are they?": ("four yellow",),
+    "How long after switching the modem back on until the internet light turns solid white?": ("2 minutes",),
+    "Can I hang the router on the wall? What do I need?": ("two screws",),
+    "Is it a bad idea to put the router inside a closet?": ("cabinet",),
+    "Can I configure the router from my phone instead of a browser?": ("Orbitlink Home app",),
+    "Which connection types does the setup wizard detect on its own?": ("DHCP",),
+    "Do I have to change the admin password the first time I log in?": ("new administrator password",),
+    "Which band reaches farther, 2.4 or 5 GHz?": ("better range",),
+    "What is the maximum number of units in a mesh system?": ("three",),
+    "What does Smart Connect do?": ("one network name",),
+    "How long am I locked out after typing the admin password wrong several times?": ("10 minutes",),
+    "What is the safest Wi-Fi encryption setting?": ("WPA3-Personal",),
+    "Should I turn WPS off?": ("Disable WPS",),
+    "How can I limit my kid's screen time?": ("daily time limits",),
+    "Can I block gambling websites on the router?": ("gambling",),
+    "How many guest networks can I create per band?": ("two guest networks",),
+    "How can I install a firmware file I downloaded myself?": ("Upload Firmware",),
+    "Where do I see which firmware version is installed?": ("Dashboard",),
+    "How long does a firmware upgrade take?": ("5 minutes",),
+    "How do I just reboot the router without losing my settings?": ("Settings are kept",),
+    "Which IP address do I set on my computer to use recovery mode?": ("192.168.50.10",),
+    "What does a solid red WPS light mean?": ("pairing failed",),
+    "The Internet light is off, why?": ("No cable in the WAN port",),
+    "Can I turn all the lights off at night?": ("LED Night Mode",),
+    "My Wi-Fi is really slow, what can I try?": ("5 GHz band",),
+    "I cannot see my Wi-Fi network in the list on my phone": ("Hide SSID",),
+    "My phone keeps dropping off the Wi-Fi": ("disable Smart Connect",),
+    "The router feels very hot, what should I check?": ("ventilation slots",),
+    "E101": ("WAN cable not detected",),
+    "The dashboard shows E201, what now?": ("Download the .bin file again",),
+    "What is error E301?": ("Overheating protection",),
+    "How much RAM does the router have?": ("512 MB",),
+    "What is the maximum power draw of the router?": ("18 W",),
+    "Does it support MU-MIMO and how many antennas does it have?": ("4 internal antennas",),
+    "What is not covered by the warranty?": ("lightning",),
+    "What days and hours is support open?": ("8 AM to 8 PM",),
+    "What should I write down before I contact support?": ("serial number",),
+}
 
 # Questions the manual does not answer, unrelated to it: their best similarity should stay below the threshold
 # (the relevance guardrail refuses them without calling the LLM). The last ones share words with the manual
@@ -467,6 +542,81 @@ def _evaluate_configs(configs: list[tuple[int, int]], embeddings: Embeddings | N
     return results
 
 
+def normalize_text(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def terms_found(answer: str, terms) -> tuple[bool, bool]:
+    """(all terms present, at least one present), ignoring case and spacing. No terms → (False, False)."""
+    haystack = normalize_text(answer)
+    found = [normalize_text(term) in haystack for term in terms]
+    return (bool(found) and all(found), any(found))
+
+
+class TechnicalPredictor:
+    """Classifier stand-in that always says "Technical Support": the answer metrics isolate retrieval + relevance +
+    generation from the routing, which is measured separately (--routing)."""
+
+    metadata = {"model_name": "always-technical"}
+
+    def predict(self, text: str, top_k: int = 3) -> Prediction:
+        return Prediction("Technical Support", 1.0, [])
+
+
+def production_service(llm=None, embeddings: Embeddings | None = None, **overrides) -> SupportChatService:
+    """The /chat service with the production configuration (chunking, top-k, threshold) and the offline answerer."""
+    embeddings = embeddings or local_embeddings(EMBEDDING_MODEL)
+    index = ManualIndex.from_folder(MANUALS_DIR, embeddings, CHUNK_SIZE, CHUNK_OVERLAP, None, EMBEDDING_MODEL)
+    options = {"top_k": TOP_K, "relevance_threshold": RELEVANCE_THRESHOLD, "llm_name": "offline"}
+    return SupportChatService(index, llm or llm_from_env("offline"), TECHNICAL_QUEUES, **{**options, **overrides})
+
+
+def evaluate_answers(service: SupportChatService, questions) -> pd.DataFrame:
+    """Runs each (question, expected_terms) through the full /chat service (retrieval, relevance guardrail,
+    offline answerer, output guardrail) and checks the terms. A refused or not-found question counts as a miss."""
+    predictor = TechnicalPredictor()
+    rows = []
+    for question, terms in questions:
+        outcome = service.answer(question, predictor)
+        everything, anything = terms_found(outcome.answer, terms) if outcome.status == "answered" else (False, False)
+        rows.append(
+            {
+                "question": question,
+                "status": outcome.status,
+                "answer": outcome.answer,
+                "answer_hit": everything,
+                "answer_hit_any": anything,
+                "cited_pages": [source.page for source in outcome.sources],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def answer_metrics(frame: pd.DataFrame) -> dict[str, float]:
+    answered = frame[frame["status"] == "answered"]
+    return {
+        "answer_hit": float(frame["answer_hit"].mean()),
+        "answer_hit_any": float(frame["answer_hit_any"].mean()),
+        "answered_rate": float(len(answered) / len(frame)),
+        "answer_hit_when_answered": float(answered["answer_hit"].mean()) if len(answered) else 0.0,
+        "mean_answer_words": float(answered["answer"].map(lambda text: len(str(text).split())).mean())
+        if len(answered)
+        else 0.0,
+    }
+
+
+def run_answers() -> pd.DataFrame:
+    """answer_hit of the offline answerer, end to end, on the 65 manual questions with the production config."""
+    service = production_service()
+    frame = evaluate_answers(service, [(question, EXPECTED_TERMS[question]) for question, _ in EVAL_QUESTIONS])
+    for name, value in answer_metrics(frame).items():
+        print(f"{name}: {value:.3f}")
+    print("== questions whose answer lacks an expected term")
+    for row in frame[~frame["answer_hit"]].itertuples():
+        print(f"  [{row.status}] {row.question} -> {' '.join(str(row.answer).split())[:160]}")
+    return frame
+
+
 def run_bootstrap(configs: list[tuple[int, int]], embeddings: Embeddings | None = None) -> dict:
     """Paired bootstrap of hit@k and MRR of every config against the production chunking (CHUNK_SIZE/OVERLAP)."""
     baseline = (CHUNK_SIZE, CHUNK_OVERLAP)
@@ -532,12 +682,15 @@ def main() -> None:
     parser.add_argument("--routing", action="store_true", help="avalia o roteamento híbrido do /chat")
     parser.add_argument("--bootstrap", action="store_true", help="bootstrap pareado contra o chunking de produção")
     parser.add_argument("--diagnostics", action="store_true", help="erros, recusas, varredura do limiar e tokens")
+    parser.add_argument("--answers", action="store_true", help="answer_hit do respondedor offline pelo serviço /chat")
     args = parser.parse_args()
     if args.routing:
         run_routing()
         return
     configs = [tuple(int(value) for value in item.split(":")) for item in args.configs.split(",")]
-    if args.bootstrap:
+    if args.answers:
+        run_answers()
+    elif args.bootstrap:
         run_bootstrap(configs)
     elif args.diagnostics:
         run_diagnostics(configs)
