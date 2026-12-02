@@ -20,8 +20,8 @@ SCORE_MARGIN = 0.10
 # bonus and the others a share of it that falls linearly to zero after the last one.
 RANK_PRIOR = 0.15
 
-_EXCERPT = re.compile(r"\[page (\d+)\] \([^)]*\)\n(.*?)(?=\n\n\[page \d+\]|\n\nQUESTION:|\Z)", re.DOTALL)
-_QUESTION = re.compile(r"\n\nQUESTION:\n(.*)\Z", re.DOTALL)
+_EXCERPT = re.compile(r"\[page (\d+)\] \([^)]*\)\n(.*?)(?=\n\n\[page \d+\]|\Z)", re.DOTALL)
+_QUESTION_MARKER = "\n\nQUESTION:\n"
 
 
 @dataclass(frozen=True)
@@ -34,10 +34,13 @@ class Candidate:
 
 
 def parse_prompt(prompt: str) -> tuple[list[tuple[int, str]], str]:
-    """The (page, text) of each excerpt and the question, as formatted by ANSWER_PROMPT / format_context."""
-    excerpts = [(int(page), text) for page, text in _EXCERPT.findall(prompt)]
-    question = _QUESTION.search(prompt)
-    return excerpts, question.group(1).strip() if question else ""
+    """The (page, text) of each excerpt and the question, as formatted by ANSWER_PROMPT / format_context.
+
+    The prompt is cut at the FIRST question marker and the excerpt pattern runs only on what comes before it: the
+    question is user text, so a question that imitates "[page 10] (x)" must never be read as a manual excerpt."""
+    context, marker, question = prompt.partition(_QUESTION_MARKER)
+    excerpts = [(int(page), text) for page, text in _EXCERPT.findall(context)]
+    return excerpts, question.strip() if marker else ""
 
 
 def rank_units(

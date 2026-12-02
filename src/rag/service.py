@@ -146,14 +146,12 @@ class SupportChatService:
             self.intent_max_evidence,
         )
         if not outcome.routing.to_rag:
-            if outcome.routing.intent:
-                outcome.category = (
-                    outcome.routing.intent
-                )  # the queue the ticket goes to, not the technical one the classifier guessed
-            queue = outcome.category
+            # `category` stays the classifier's prediction (the API contract); the intent only picks the team named
+            # in the message.
+            queue = outcome.routing.intent or outcome.category
             outcome.status = "routed"
             outcome.answer = ROUTING_MESSAGES.get(queue, f"Encaminhado para: {queue}.")
-            logger.info("chat routed category=%s reason=%s", queue, outcome.routing.reason)
+            logger.info("chat routed queue=%s reason=%s", queue, outcome.routing.reason)
             return outcome
         logger.info("chat to_rag reason=%s category=%s", outcome.routing.reason, prediction.category)
 

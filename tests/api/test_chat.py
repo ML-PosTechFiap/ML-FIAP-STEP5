@@ -100,7 +100,7 @@ def test_technical_question_misclassified_still_reaches_rag_by_manual_match(toy_
     assert body["routing"]["reason"] == "manual_match" and body["routing"]["best_score"] >= 0.06
 
 
-def test_billing_ticket_that_the_classifier_calls_technical_is_routed_to_billing_and_the_schema_is_unchanged(
+def test_billing_ticket_that_the_classifier_calls_technical_is_routed_to_billing_and_keeps_the_schema(
     toy_model_path, manual_index
 ):
     llm = RecordingChatModel(answers=["must not be called"])
@@ -115,4 +115,5 @@ def test_billing_ticket_that_the_classifier_calls_technical_is_routed_to_billing
     assert set(body["routing"]) == {"to_rag", "reason", "best_score"}
     assert body["routing"]["reason"] == "not_technical"
     assert body["status"] == "routed" and body["routing"]["to_rag"] is False
-    assert body["category"] == "Billing and Payments" and body["sources"] == [] and llm.prompts == []
+    assert body["category"] in {"Technical Support", "IT Support", "Product Support"}  # the prediction, not the team
+    assert "financeira" in body["answer"] and body["sources"] == [] and llm.prompts == []

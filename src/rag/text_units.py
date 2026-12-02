@@ -5,7 +5,8 @@ table row is one line. This module rebuilds the units an extractive answer can q
 
 - the section title ("9. Reset and Recovery") is dropped: it is a heading, not a sentence;
 - a run of at least MIN_TABLE_ROWS short lines without final punctuation is a table, and each line is one unit
-  (the header row is dropped);
+  (the header row, when the first line has no digit and at most 6 words, is dropped: also in a group of exactly
+  MIN_TABLE_ROWS lines, where it leaves two rows);
 - all other lines are joined and split into sentences.
 
 The table rule is a heuristic over the text, not a layout parser: a wrong guess only changes how finely the text is
@@ -58,7 +59,7 @@ def split_units(text: str) -> list[Unit]:
         if end - index >= MIN_TABLE_ROWS:
             flush_prose()
             rows = lines[index:end]
-            if len(rows) > MIN_TABLE_ROWS and _is_header_row(rows[0]):
+            if _is_header_row(rows[0]):
                 rows = rows[1:]
             units.extend(Unit(row, "row") for row in rows)
             index = end

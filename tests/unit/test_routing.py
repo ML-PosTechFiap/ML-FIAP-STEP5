@@ -144,12 +144,13 @@ def test_non_technical_ticket_is_still_routed_without_llm(manual_index):
     assert outcome.routing.best_score is not None and outcome.sources == [] and llm.prompts == []
 
 
-def test_intent_signal_in_the_service_routes_to_the_team_and_names_it(manual_index):
+def test_intent_signal_in_the_service_routes_to_the_team_and_keeps_the_predicted_category(manual_index):
     llm = RecordingChatModel(answers=["must not be called"])
     predictor = StubPredictor("Technical Support")  # the weak classifier says technical
     outcome = chat_service(manual_index, llm).answer("I was charged twice, please refund my invoice", predictor)
     assert outcome.status == "routed" and outcome.routing.reason == "not_technical"
-    assert outcome.category == "Billing and Payments" and "financeira" in outcome.answer
+    assert outcome.category == "Technical Support"  # the classifier's prediction is kept (API contract)
+    assert outcome.routing.intent == "Billing and Payments" and "financeira" in outcome.answer
     assert llm.prompts == [] and outcome.sources == []
 
 
