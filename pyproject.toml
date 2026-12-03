@@ -18,7 +18,7 @@ dependencies = [
     "langchain-text-splitters>=0.3",
     "numpy>=1.26",
     # Evidently 0.7.23 does not import with pandas 3 (stage 3); kept for every group.
-    "pandas>=2.2,<3",
+    "pandas>=2.2,<4",
     "pydantic>=2.9",
     "pypdf>=5.0",
     "python-dotenv>=1.0",
