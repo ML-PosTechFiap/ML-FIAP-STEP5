@@ -9,7 +9,7 @@ def validate_ticket_text(value: str, subject: str) -> str:
     """Shared rule of /triage and /chat: stripped, not empty, at most MAX_TICKET_CHARS characters."""
     value = value.strip()
     if not value:
-        raise ValueError(f"{subject} não pode ser vazio.")
+        raise ValueError(f"{subject}: o campo não pode ficar vazio.")
     if len(value) > MAX_TICKET_CHARS:
         raise ValueError(f"{subject} tem {len(value)} caracteres; o máximo é {MAX_TICKET_CHARS}.")
     return value

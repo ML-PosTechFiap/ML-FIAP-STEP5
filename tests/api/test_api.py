@@ -38,7 +38,7 @@ def test_empty_text_returns_422_with_clear_message(client):
     assert response.status_code == 422
     detail = response.json()["detail"][0]
     assert detail["loc"] == ["body", "text"]
-    assert "não pode ser vazio" in detail["msg"]
+    assert "o campo não pode ficar vazio" in detail["msg"]
 
 
 def test_text_over_1000_chars_returns_422_without_echoing_it(client):

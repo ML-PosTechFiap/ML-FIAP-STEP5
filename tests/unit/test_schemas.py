@@ -11,7 +11,7 @@ def test_ticket_text_is_stripped():
 
 @pytest.mark.parametrize("text", ["", "   ", "\n\t"])
 def test_blank_ticket_is_rejected(text):
-    with pytest.raises(ValidationError, match="não pode ser vazio"):
+    with pytest.raises(ValidationError, match="o campo não pode ficar vazio"):
         TicketRequest(text=text)
 
 

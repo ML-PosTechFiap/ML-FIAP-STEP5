@@ -16,6 +16,13 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    # Evidently 0.7.23 (latest) does not import with pandas 3 and requires plotly<6: the drift report would break.
+    # Remove these entries when Evidently supports them.
+    ignore:
+      - dependency-name: pandas
+        versions: [">=3"]
+      - dependency-name: plotly
+        versions: [">=6"]
     groups:
       python-dependencies:
         patterns:
