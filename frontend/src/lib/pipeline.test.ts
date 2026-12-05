@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatResponse } from "./api";
-import { chatSteps, citedPages, tokenize } from "./pipeline";
+import { chatSteps, tokenize } from "./pipeline";
 
 const answered: ChatResponse = {
   status: "answered",
@@ -53,6 +53,11 @@ describe("chatSteps", () => {
   it("shows the LLM as the failing step on 503", () => {
     expect(chatSteps(503, { detail: "LLM não configurado" })[6].state).toBe("bad");
   });
+
+  it("shows the RAG as unavailable when the manual index is not loaded", () => {
+    const steps = chatSteps(503, { detail: "/chat indisponível: RAG desativado." });
+    expect(states(steps)).toBe("ok skip skip skip skip bad skip skip");
+  });
 });
 
 describe("tokenize", () => {
@@ -74,9 +79,5 @@ describe("tokenize", () => {
 
   it("keeps markup as plain words", () => {
     expect(tokenize("<img src=x onerror=alert(1)>")[0]).toEqual({ kind: "word", text: "<img" });
-  });
-
-  it("lists cited pages once, in order", () => {
-    expect(citedPages("a [page 11] b [page 12] c [page 11]")).toEqual([11, 12]);
   });
 });

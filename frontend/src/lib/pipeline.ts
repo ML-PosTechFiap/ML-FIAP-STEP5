@@ -47,6 +47,10 @@ export const runningSteps = (): StepView[] => build({}, "run");
 export function chatSteps(code: number, body: ChatResponse | ErrorBody | null): StepView[] {
   if (code === 422) return build({ validation: ["bad", "Recusada (422)"] });
   if (code === 429) return build({ validation: ["bad", "Limite por minuto (429)"] });
+  if (code === 503 && body && "detail" in body && String(body.detail).startsWith("/chat indisponível")) {
+    // The RAG (manual index) is not loaded: the API refuses before triage (api/dependencies/chat.py).
+    return build({ validation: ["ok", "Válida"], rag: ["bad", "RAG indisponível (503)"] });
+  }
   if (code === 503) {
     return build({
       validation: ["ok", "Válida"],
@@ -113,8 +117,3 @@ export function tokenize(answer: string): Token[] {
   });
   return tokens;
 }
-
-/** Pages cited in an answer, in order, without repeats. */
-export const citedPages = (answer: string) => [
-  ...new Set(tokenize(answer).flatMap((token) => (token.kind === "cite" ? [token.page] : []))),
-];

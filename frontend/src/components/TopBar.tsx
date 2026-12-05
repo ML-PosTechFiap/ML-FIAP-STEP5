@@ -63,6 +63,7 @@ export function TopBar({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) 
               key={id}
               type="button"
               data-tab={id}
+              aria-label={label}
               onClick={() => onTab(id)}
               aria-current={tab === id ? "page" : undefined}
               className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition ${

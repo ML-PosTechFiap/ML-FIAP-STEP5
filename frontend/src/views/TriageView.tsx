@@ -64,6 +64,7 @@ export function TriageView() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ code: number; body: TriageResponse | ErrorBody; ms: number } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const latest = useRef(0);
 
   useGSAP(
     () => {
@@ -73,13 +74,19 @@ export function TriageView() {
   );
 
   async function run(value = text) {
+    if (busy) return;
+    const request = ++latest.current; // only the latest request may update the panel
     setBusy(true);
+    let next: typeof result;
     try {
-      setResult(await api.triage(value));
+      next = await api.triage(value);
     } catch {
-      setResult({ code: 0, body: { detail: "Não foi possível falar com a API." }, ms: 0 });
+      next = { code: 0, body: { detail: "Não foi possível falar com a API." }, ms: 0 };
     }
-    setBusy(false);
+    if (request === latest.current) {
+      setResult(next);
+      setBusy(false);
+    }
   }
 
   const ok = result && result.code === 200 ? (result.body as TriageResponse) : null;
@@ -120,6 +127,7 @@ export function TriageView() {
             <button
               key={sample}
               type="button"
+              disabled={busy}
               onClick={() => {
                 setText(sample);
                 run(sample);

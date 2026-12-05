@@ -104,6 +104,17 @@ export function AssistantMessage({
             <Timer className="size-3" aria-hidden />
             {reply.ms} ms
           </Chip>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect();
+            }}
+            aria-pressed={selected}
+            className="ml-auto rounded-md px-2 py-0.5 text-xs text-ink-400 ring-1 ring-inset ring-white/10 transition hover:text-ink-100 focus-visible:ring-brand-500"
+          >
+            {selected ? "Etapas ao lado" : "Ver etapas"}
+          </button>
           {body?.guardrails.reason && (
             <Chip className="text-warn">
               <ShieldAlert className="size-3" aria-hidden />

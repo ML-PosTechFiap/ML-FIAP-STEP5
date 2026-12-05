@@ -63,13 +63,19 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Tipos (TypeScript)
         run: npm run typecheck
       - name: Testes (Vitest)
         run: npm test
       - name: Build (Vite)
         run: npm run build
+      - name: Build sem script inline nem atributo on* (a CSP de /demo os recusaria)
+        run: |
+          if grep -Pq '<script(?![^>]*\bsrc=)[^>]*>|\son\w+\s*=' dist/index.html; then
+            echo "dist/index.html tem script inline ou atributo on*" >&2
+            exit 1
+          fi
 
   docker:
     runs-on: ubuntu-latest
@@ -165,6 +171,11 @@ jobs:
           # Presentation page and the drift reports baked into the image
           page="$(curl --fail --show-error --silent --max-time 15 http://127.0.0.1:8000/demo)"
           echo "$page" | grep -q 'id="root"'
+          curl --fail --silent --max-time 15 -D - -o /dev/null http://127.0.0.1:8000/demo | grep -qi "^content-security-policy: default-src 'none'"
+          curl --fail --silent --max-time 15 -D - -o /dev/null http://127.0.0.1:8000/demo/drift/degraded | grep -qi '^content-security-policy: sandbox allow-scripts'
+          css="$(echo "$page" | grep -o '/demo/assets/index-[A-Za-z0-9_-]*\.css' | head -n 1)"
+          test -n "$css"
+          curl --fail --show-error --silent --max-time 15 -o /dev/null "http://127.0.0.1:8000${css}"
           asset="$(echo "$page" | grep -o '/demo/assets/index-[A-Za-z0-9_-]*\.js' | head -n 1)"
           test -n "$asset"
           curl --fail --show-error --silent --max-time 15 -o /dev/null "http://127.0.0.1:8000${asset}"

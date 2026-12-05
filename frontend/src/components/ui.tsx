@@ -5,13 +5,6 @@ import type { Tone } from "../lib/labels";
 import { d, gsap, useGSAP } from "../lib/motion";
 import type { StepState } from "../lib/pipeline";
 
-export const TONE_TEXT: Record<Tone, string> = {
-  ok: "text-ok",
-  warn: "text-warn",
-  bad: "text-bad",
-  info: "text-info",
-};
-
 const TONE_BADGE: Record<Tone, string> = {
   ok: "bg-ok/10 text-ok ring-ok/25",
   warn: "bg-warn/10 text-warn ring-warn/25",

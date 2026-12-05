@@ -92,10 +92,6 @@ export interface ApiResult<T> {
   ms: number;
 }
 
-export function isError<T>(result: ApiResult<T>): result is ApiResult<T> & { body: ErrorBody } {
-  return result.code !== 200 && !(result.code === 400 && "guardrails" in (result.body as object));
-}
-
 async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
   const started = performance.now();
   const response = await fetch(path, init);
