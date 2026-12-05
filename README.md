@@ -17,7 +17,7 @@ Tudo roda em **Docker** e foi desenhado para escalar na nuvem com proteção de 
 ## Estrutura
 
 ```
-api/            FastAPI: main.py, routes/ (health, triage, chat), schemas/ (Pydantic), dependencies/, middleware/
+api/            FastAPI: main.py, routes/ (health, triage, chat, demo), schemas/ (Pydantic), dependencies/, middleware/, static/demo/ (página de apresentação)
 src/config.py   caminhos e parâmetros (dataset, semente, MLflow, modelo servido)
 src/ml/         preprocessing/ (limpeza e dataset), training/ (pipelines, train, tune), evaluation/, prediction/
 src/rag/        ingestion/ (PDF), chunking/, retrieval/ (FAISS + BM25 híbrido), generation/ (prompt, LLM, respondedor extrativo), evidence.py, text_units.py, service.py, evaluation.py
@@ -39,6 +39,7 @@ Requisito: Docker. O build baixa o dataset, treina o modelo, gera o índice e ba
 
 ```bash
 docker compose up --build                       # API + MLflow UI
+#   Demo:      http://localhost:8000/demo       (página de apresentação; http://localhost:8000 redireciona para ela)
 #   Swagger:   http://localhost:8000/docs
 #   MLflow UI: http://localhost:5050            (execuções do treino feito no build, registry "champion")
 
@@ -48,7 +49,7 @@ docker run --rm -p 8000:8000 -e GOOGLE_API_KEY="$GOOGLE_API_KEY" support-copilot
 # Sem chave: -e LLM_PROVIDER=offline (respondedor extrativo de demonstração)
 ```
 
-O compose lê `LLM_PROVIDER`, `LLM_MODEL`, `GOOGLE_API_KEY` e `OPENAI_API_KEY` do ambiente ou de um `.env` ao lado do `docker-compose.yml`. Esse arquivo só preenche as variáveis do compose e não entra na imagem.
+O compose lê `LLM_PROVIDER`, `LLM_MODEL`, `GOOGLE_API_KEY`, `OPENAI_API_KEY` e `CHAT_RATE_LIMIT_PER_MINUTE` do ambiente ou de um `.env` ao lado do `docker-compose.yml`. Esse arquivo só preenche as variáveis do compose e não entra na imagem.
 
 ### Local, com uv
 
@@ -125,10 +126,23 @@ Por classe, o desempenho vai de F1 0,79 (Billing and Payments) a 0,43 (Sales and
 | GET | `/health` | Estado da API, do modelo (nome e versão do registry), do RAG e do LLM |
 | POST | `/triage` | `{"text": "..."}` → categoria, confiança e as próximas categorias mais prováveis |
 | POST | `/chat` | `{"question": "..."}` → triagem, RAG sobre o manual e guardrails (seção abaixo) |
+| GET | `/demo` | Página de apresentação (abaixo). `/` redireciona para ela; fica fora do Swagger |
 
 Validação com Pydantic: o texto é obrigatório, não pode ficar vazio depois de remover espaços e tem no máximo 1000 caracteres. Fora disso, a API responde **422** com a mensagem em português e não devolve o texto enviado.
 
 A predição usa a mesma limpeza do treino, que mascara e-mails, telefones e URLs.
+
+### Página de apresentação (`/demo`)
+
+Uma página servida pela própria API para demonstrar o projeto sem Postman. Ela chama `/health`, `/triage` e `/chat` do navegador, então mostra exatamente o que um cliente recebe:
+
+- **Estado:** modelo e versão do registry, trechos do manual e se o LLM tem chave.
+- **Caminho do chamado:** as 8 etapas (validação, guardrail de entrada, LGPD, triagem, roteamento, busca no manual, LLM e guardrail de saída) acendem em verde, amarelo ou vermelho a cada resposta, e as que não rodaram ficam apagadas.
+- **Exemplos em um clique:** dúvidas técnicas, prompt injection, tema proibido, e-mail e CPF mascarados, cobrança encaminhada, pergunta fora do manual e os dois erros de validação (vazio e mais de 1000 caracteres).
+- **Resposta:** texto com as páginas citadas, fila prevista e confiança, dados pessoais mascarados, fontes do manual com a similaridade e o JSON bruto da API. "Só triagem" mostra as filas mais prováveis.
+- **Drift:** o resumo do `drift_summary.json` (degradado × controle, p-valor por coluna, queda da acurácia) e os dois relatórios do Evidently, que a imagem Docker leva.
+
+É HTML, CSS e JavaScript puros em `api/static/demo/`, sem build e sem dependência nova. A página tem Content-Security-Policy estrita (só os próprios arquivos e a própria API) e escreve tudo o que vem da API como texto, nunca como HTML. O link do MLflow aponta para `http://localhost:5050`, a porta do compose.
 
 ## /chat — RAG sobre o manual com guardrails
 

@@ -1,0 +1,85 @@
+"""The presentation page (/demo): served with a strict CSP, fixed assets only, drift summary and reports."""
+
+import json
+
+import pytest
+
+from api.routes import demo
+
+
+def test_root_redirects_to_demo(client):
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/demo"
+
+
+def test_demo_page_has_strict_content_security_policy(client):
+    response = client.get("/demo")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    csp = response.headers["content-security-policy"]
+    assert "default-src 'none'" in csp and "script-src 'self'" in csp and "connect-src 'self'" in csp
+    assert "unsafe-inline" not in csp
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "/demo/assets/app.js" in response.text and "<script>" not in response.text
+
+
+@pytest.mark.parametrize(("name", "kind"), [("app.js", "text/javascript"), ("app.css", "text/css")])
+def test_demo_assets_are_served(client, name, kind):
+    response = client.get(f"/demo/assets/{name}")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(kind)
+
+
+@pytest.mark.parametrize("name", ["index.html", "..%2F..%2Fmain.py", "other.js", "%2Fetc%2Fpasswd"])
+def test_only_listed_assets_are_served(client, name):
+    assert client.get(f"/demo/assets/{name}").status_code == 404
+
+
+def test_demo_script_never_writes_api_values_as_html(client):
+    script = client.get("/demo/assets/app.js").text
+    assert "innerHTML" not in script and "insertAdjacentHTML" not in script and "eval(" not in script
+
+
+def test_demo_routes_stay_out_of_the_openapi_schema(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    assert not any(path == "/" or path.startswith("/demo") for path in paths)
+
+
+@pytest.fixture
+def evidently_dir(tmp_path, monkeypatch):
+    column = {"column": "char_count", "method": "K-S p_value", "score": 0.001, "threshold": 0.05, "drifted": True}
+    part = {
+        "title": "t",
+        "drifted_count": 1,
+        "dataset_drift": True,
+        "reference_scores": {"accuracy": 0.5, "f1_macro": 0.5},
+        "current_scores": {"accuracy": 0.4, "f1_macro": 0.4},
+        "columns": [column],
+    }
+    summary = {"sample_size": 10, "degradations": ["noise"], "main": part, "control": part}
+    (tmp_path / "drift_summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    (tmp_path / "drift_report.html").write_text("<html>degraded</html>", encoding="utf-8")
+    monkeypatch.setattr(demo, "EVIDENTLY_DIR", tmp_path)
+    return tmp_path
+
+
+def test_drift_summary_keeps_only_what_the_page_shows(client, evidently_dir):
+    body = client.get("/demo/drift/summary").json()
+    assert body["main"]["drifted_count"] == 1 and body["main"]["total_columns"] == 1
+    assert set(body["main"]["columns"][0]) == {"column", "method", "score", "drifted"}
+    assert body["reports"] == {"degraded": True, "control": False}
+
+
+def test_drift_reports_are_served_by_fixed_name(client, evidently_dir):
+    response = client.get("/demo/drift/degraded")
+    assert response.status_code == 200 and "degraded" in response.text
+    assert client.get("/demo/drift/control").status_code == 404  # listed, but not generated
+    assert client.get("/demo/drift/drift_summary.json").status_code == 404
+
+
+def test_drift_summary_missing_returns_404(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(demo, "EVIDENTLY_DIR", tmp_path)
+    response = client.get("/demo/drift/summary")
+    assert response.status_code == 404
+    assert "generate_drift_report" in response.json()["detail"]

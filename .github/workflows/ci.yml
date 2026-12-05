@@ -139,3 +139,7 @@ jobs:
             -d '{"text":"I was charged twice on my invoice"}'
           curl --fail --show-error --silent --max-time 15 -X POST http://127.0.0.1:8000/chat -H 'Content-Type: application/json' \
             -d '{"question":"How do I factory reset the router?"}'
+          # Presentation page and the drift reports baked into the image
+          curl --fail --show-error --silent --max-time 15 http://127.0.0.1:8000/demo | grep -q 'Copilot de Suporte'
+          curl --fail --show-error --silent --max-time 15 http://127.0.0.1:8000/demo/drift/summary | grep -q '"drifted_count"'
+          curl --fail --show-error --silent --max-time 15 -o /dev/null http://127.0.0.1:8000/demo/drift/degraded

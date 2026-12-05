@@ -93,6 +93,8 @@ COPY pyproject.toml ./
 COPY api ./api
 COPY src ./src
 COPY manuals ./manuals
+# Drift reports committed to git (scripts/generate_drift_report.py), shown by the /demo page
+COPY artifacts/evidently/drift_summary.json artifacts/evidently/drift_report.html artifacts/evidently/drift_report_control.html ./artifacts/evidently/
 COPY --from=artifacts /app/models ./models
 COPY --from=artifacts /app/.cache/huggingface ./.cache/huggingface
 

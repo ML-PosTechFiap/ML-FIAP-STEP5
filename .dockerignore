@@ -18,7 +18,10 @@ data/raw/*
 data/processed/*
 models/trained/*
 models/vectorstore/*
-artifacts/
+artifacts/*
+# The drift reports in git are shown by the /demo page
+!artifacts/evidently/
+artifacts/evidently/.gitkeep
 
 # Not needed to run or build
 tests/

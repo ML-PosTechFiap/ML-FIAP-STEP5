@@ -1,5 +1,5 @@
 # API + MLflow UI para a demonstração.  docker compose up --build
-#   Swagger: http://localhost:8000/docs     MLflow: http://localhost:5050
+#   Demo: http://localhost:8000/demo   Swagger: http://localhost:8000/docs   MLflow: http://localhost:5050
 # A chave do LLM vem do ambiente do host (ou de um .env ao lado deste arquivo, lido só pelo compose para
 # substituir as variáveis abaixo; o .env não entra na imagem). Sem chave, use LLM_PROVIDER=offline.
 services:
@@ -15,6 +15,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CHAT_RATE_LIMIT_PER_MINUTE: ${CHAT_RATE_LIMIT_PER_MINUTE:-30}
     restart: unless-stopped
 
   mlflow:
