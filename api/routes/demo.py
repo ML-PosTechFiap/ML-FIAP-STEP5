@@ -24,7 +24,7 @@ ASSET_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(js|css)$")  # Vite's hashed file nam
 # The page loads only its own files and calls only this API. Inline scripts and other origins are refused.
 # Inline styles set from JavaScript (React and GSAP animations) go through the CSSOM, which CSP allows.
 PAGE_CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
     "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 PAGE_HEADERS = {
@@ -32,6 +32,14 @@ PAGE_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
+# The Evidently reports are active HTML (inline React/Plotly). The sandbox gives them an opaque origin: their scripts
+# run, but cannot read this API's cookies or storage, and cross-origin calls to /chat fail the CORS preflight.
+REPORT_HEADERS = {
+    "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-downloads; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+NOT_GENERATED = "Relatório de drift não gerado: rode scripts/generate_drift_report.py."
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>Front não compilado</title>
 <body style="font-family:system-ui;background:#05070d;color:#e6ebf5;padding:40px">
 <h1>Front não compilado</h1><p>Rode <code>cd frontend &amp;&amp; npm ci &amp;&amp; npm run build</code> e recarregue.
@@ -70,8 +78,14 @@ def demo_asset(name: str) -> FileResponse:
 def drift_summary() -> dict:
     path = EVIDENTLY_DIR / "drift_summary.json"
     if not path.is_file():
-        raise HTTPException(404, "Relatório de drift não gerado: rode scripts/generate_drift_report.py.")
-    summary = json.loads(path.read_text(encoding="utf-8"))
+        raise HTTPException(404, NOT_GENERATED)
+    try:
+        return _summary(json.loads(path.read_text(encoding="utf-8")))
+    except (ValueError, KeyError, TypeError) as error:  # malformed or from an older script version
+        raise HTTPException(503, f"Resumo de drift inválido. {NOT_GENERATED}") from error
+
+
+def _summary(summary: dict) -> dict:
 
     def part(name: str) -> dict:
         data = summary[name]
@@ -101,9 +115,4 @@ def drift_report(report: str) -> FileResponse:
     name = REPORTS.get(report)
     if name is None or not (EVIDENTLY_DIR / name).is_file():
         raise HTTPException(404, "Relatório não encontrado.")
-    # Evidently's HTML runs its own inline scripts, so the page CSP above does not apply here.
-    return FileResponse(
-        EVIDENTLY_DIR / name,
-        media_type="text/html; charset=utf-8",
-        headers={"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"},
-    )
+    return FileResponse(EVIDENTLY_DIR / name, media_type="text/html; charset=utf-8", headers=REPORT_HEADERS)

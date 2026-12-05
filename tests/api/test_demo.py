@@ -1,6 +1,7 @@
 """The presentation page (/demo): React build served with a strict CSP, hashed assets only, drift summary/reports."""
 
 import json
+import re
 
 import pytest
 
@@ -34,7 +35,15 @@ def test_demo_page_has_strict_content_security_policy(client, dist_dir, path):
     csp = response.headers["content-security-policy"]
     assert "default-src 'none'" in csp and "script-src 'self'" in csp and "connect-src 'self'" in csp
     assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
+    assert "frame-ancestors 'none'" in csp and "base-uri 'none'" in csp and "form-action 'none'" in csp
     assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.skipif(not (demo.DIST_DIR / "index.html").is_file(), reason="front não compilado (npm run build)")
+def test_real_build_has_no_inline_script_or_event_handler():
+    html = (demo.DIST_DIR / "index.html").read_text(encoding="utf-8")
+    assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html), "inline <script> would be refused by the CSP"
+    assert not re.search(r"\son\w+\s*=", html)
 
 
 def test_demo_page_explains_how_to_build_when_missing(client, tmp_path, monkeypatch):
@@ -92,6 +101,10 @@ def test_drift_summary_keeps_only_what_the_page_shows(client, evidently_dir):
 def test_drift_reports_are_served_by_fixed_name(client, evidently_dir):
     response = client.get("/demo/drift/degraded")
     assert response.status_code == 200 and "degraded" in response.text
+    # Active HTML: sandboxed into an opaque origin (scripts run, but not with the API's origin) and never framed.
+    csp = response.headers["content-security-policy"]
+    assert csp.startswith("sandbox allow-scripts") and "allow-same-origin" not in csp
+    assert "frame-ancestors 'none'" in csp and response.headers["x-content-type-options"] == "nosniff"
     assert client.get("/demo/drift/control").status_code == 404  # listed, but not generated
     assert client.get("/demo/drift/drift_summary.json").status_code == 404
 
@@ -100,4 +113,13 @@ def test_drift_summary_missing_returns_404(client, tmp_path, monkeypatch):
     monkeypatch.setattr(demo, "EVIDENTLY_DIR", tmp_path)
     response = client.get("/demo/drift/summary")
     assert response.status_code == 404
+    assert "generate_drift_report" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("content", ["{not json", '{"sample_size": 1}', '{"main": [], "control": []}'])
+def test_malformed_drift_summary_returns_503_with_hint(client, tmp_path, monkeypatch, content):
+    (tmp_path / "drift_summary.json").write_text(content, encoding="utf-8")
+    monkeypatch.setattr(demo, "EVIDENTLY_DIR", tmp_path)
+    response = client.get("/demo/drift/summary")
+    assert response.status_code == 503
     assert "generate_drift_report" in response.json()["detail"]
