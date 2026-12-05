@@ -65,7 +65,7 @@ export function TriageView() {
               type="button"
               disabled={busy}
               onClick={() => run()}
-              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent transition hover:bg-accent-strong disabled:bg-line-strong"
+              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent transition hover:bg-accent-strong disabled:bg-line-strong disabled:text-ink-2"
             >
               {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
               Classificar

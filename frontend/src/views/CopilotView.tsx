@@ -72,7 +72,7 @@ function Composer({ value, onChange, onSend, busy }: { value: string; onChange: 
           type="submit"
           disabled={busy}
           aria-label="Enviar"
-          className="grid size-8 place-items-center rounded-full bg-accent text-on-accent transition hover:bg-accent-strong disabled:bg-line-strong"
+          className="grid size-8 place-items-center rounded-full bg-accent text-on-accent transition hover:bg-accent-strong disabled:bg-line-strong disabled:text-ink-2"
         >
           <ArrowUp className="size-4" aria-hidden />
         </button>
