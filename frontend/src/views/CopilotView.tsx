@@ -139,6 +139,13 @@ export function CopilotView() {
   // Open beside the chat on wide screens; on smaller ones it is a drawer, closed until asked for.
   const [showSteps, setShowSteps] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
   const closeSteps = useCallback(() => setShowSteps(false), []);
+  useEffect(() => {
+    // Crossing the breakpoint resets the panel: open on desktop, closed drawer on smaller screens.
+    const wide = window.matchMedia("(min-width: 1280px)");
+    const sync = (event: MediaQueryListEvent) => setShowSteps(event.matches);
+    wide.addEventListener("change", sync);
+    return () => wide.removeEventListener("change", sync);
+  }, []);
   const thread = useRef<HTMLDivElement>(null);
 
   const selectedReply = useMemo(() => {
