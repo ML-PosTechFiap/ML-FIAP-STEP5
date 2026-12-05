@@ -1,5 +1,5 @@
 import { ArrowUp, Ban, PanelRightClose, PanelRightOpen, Route, ShieldAlert, Wrench, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AssistantMessage, Thinking, type Reply } from "../components/AssistantMessage";
 import { Inspector } from "../components/Inspector";
@@ -136,7 +136,9 @@ export function CopilotView() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
-  const [showSteps, setShowSteps] = useState(true);
+  // Open beside the chat on wide screens; on smaller ones it is a drawer, closed until asked for.
+  const [showSteps, setShowSteps] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
+  const closeSteps = useCallback(() => setShowSteps(false), []);
   const thread = useRef<HTMLDivElement>(null);
 
   const selectedReply = useMemo(() => {
@@ -184,7 +186,7 @@ export function CopilotView() {
             type="button"
             onClick={() => setShowSteps((value) => !value)}
             aria-pressed={showSteps}
-            className="hidden items-center gap-1.5 rounded-md px-2 py-1 text-xs text-ink-2 transition hover:bg-line/60 xl:inline-flex"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-ink-2 transition hover:bg-line/60"
           >
             {showSteps ? <PanelRightClose className="size-4" aria-hidden /> : <PanelRightOpen className="size-4" aria-hidden />}
             Etapas
@@ -237,7 +239,7 @@ export function CopilotView() {
           </>
         )}
       </div>
-      {showSteps && <Inspector steps={steps} runKey={runKey} />}
+      {showSteps && <Inspector steps={steps} runKey={runKey} onClose={closeSteps} />}
     </div>
   );
 }
