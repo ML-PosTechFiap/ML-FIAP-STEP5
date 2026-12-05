@@ -1,11 +1,10 @@
-import { Braces, ChevronDown, FileText, Gauge, GitBranch, Lock, ShieldAlert, Sparkles, Tags, Timer } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { Braces, FileText, LifeBuoy, ListChecks } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { errorMessage, type ChatResponse, type ErrorBody } from "../lib/api";
 import { REASON_LABEL, ROUTING_LABEL, STATUS_LABEL, dec, pct, piiList, type Tone } from "../lib/labels";
-import { d, gsap, useGSAP } from "../lib/motion";
 import { Answer } from "./Answer";
-import { Badge, Bar, Chip } from "./ui";
+import { Badge } from "./ui";
 
 export type Reply = { code: number; body: ChatResponse | ErrorBody; ms: number };
 
@@ -17,37 +16,41 @@ const ERROR_TITLE: Record<number, string> = {
 
 function Avatar() {
   return (
-    <div className="relative grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-400 via-brand-500 to-brand-600 shadow-lg shadow-brand-500/30">
-      <Sparkles className="size-4 text-white" aria-hidden />
+    <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-pine text-white">
+      <LifeBuoy className="size-3.5" aria-hidden />
     </div>
   );
 }
 
 export function Thinking() {
   return (
-    <div className="flex gap-3">
+    <div className="flex gap-4">
       <Avatar />
-      <div className="glass flex items-center gap-3 rounded-2xl rounded-tl-md px-4 py-3 text-sm text-ink-300">
+      <div className="flex items-center gap-2 pt-1 text-sm text-ink-3">
+        Analisando o chamado
         <span className="flex gap-1" aria-hidden>
-          <span className="thinking-dot size-1.5 rounded-full bg-brand-400" />
-          <span className="thinking-dot size-1.5 rounded-full bg-brand-500" />
-          <span className="thinking-dot size-1.5 rounded-full bg-brand-600" />
+          <span className="thinking-dot size-1 rounded-full bg-ink-3" />
+          <span className="thinking-dot size-1 rounded-full bg-ink-3" />
+          <span className="thinking-dot size-1 rounded-full bg-ink-3" />
         </span>
-        Validando, mascarando dados, classificando e buscando no manual…
       </div>
     </div>
   );
 }
 
-function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+function Action({ icon, children, active, onClick }: { icon: ReactNode; children: ReactNode; active?: boolean; onClick: () => void }) {
   return (
-    <div className="rounded-xl bg-ink-900/70 px-3 py-2.5 ring-1 ring-inset ring-white/6">
-      <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-wider text-ink-400 uppercase">
-        {icon}
-        {label}
-      </div>
-      <div className="mt-1 text-sm text-ink-100">{children}</div>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition ${
+        active ? "bg-pine-soft text-pine" : "text-ink-2 hover:bg-line/60 hover:text-ink"
+      }`}
+    >
+      {icon}
+      {children}
+    </button>
   );
 }
 
@@ -62,146 +65,93 @@ export function AssistantMessage({
   animate: boolean;
   onSelect: () => void;
 }) {
-  const root = useRef<HTMLDivElement>(null);
+  const [showSources, setShowSources] = useState(false);
   const [showJson, setShowJson] = useState(false);
   const [page, setPage] = useState<number | null>(null);
-  const isChat = "guardrails" in reply.body;
-  const body = isChat ? (reply.body as ChatResponse) : null;
-
-  useGSAP(
-    () => {
-      if (!animate) return;
-      gsap.from(".reveal", { opacity: 0, y: 10, duration: d(0.5), stagger: d(0.08), delay: d(0.5), ease: "power2.out" });
-    },
-    { scope: root, dependencies: [animate] },
-  );
+  const body = "guardrails" in reply.body ? (reply.body as ChatResponse) : null;
 
   const status = body ? STATUS_LABEL[body.status] : { label: ERROR_TITLE[reply.code] ?? `Erro ${reply.code}`, tone: "bad" as Tone };
   const answerText = body ? body.answer : errorMessage(reply.body as ErrorBody);
 
   const cite = (target: number) => {
+    setShowSources(true);
     setPage(target);
-    const card = root.current?.querySelector<HTMLElement>(`[data-page="${target}"]`);
-    if (card) {
-      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      gsap.fromTo(card, { boxShadow: "0 0 0 2px rgba(99,102,241,.9)" }, { boxShadow: "0 0 0 0px rgba(99,102,241,0)", duration: d(1.6) });
-    }
   };
 
+  const facts: ReactNode[] = [];
+  if (body?.category) facts.push(<span key="cat">Fila: {body.category} ({pct(body.confidence)})</span>);
+  if (body?.routing) facts.push(<span key="route">Roteamento: {ROUTING_LABEL[body.routing.reason].toLowerCase()}</span>);
+  if (body?.guardrails.pii_masked.length) {
+    facts.push(
+      <span key="pii" className="text-warn">
+        Dados mascarados: {piiList(body.guardrails.pii_masked)}
+      </span>,
+    );
+  }
+  facts.push(
+    <span key="http">
+      HTTP {reply.code} · {reply.ms} ms
+    </span>,
+  );
+
   return (
-    <div ref={root} className="flex gap-3">
+    <div className="flex gap-4">
       <Avatar />
-      <div
-        onClick={onSelect}
-        className={`min-w-0 flex-1 cursor-pointer rounded-2xl rounded-tl-md p-4 transition ${
-          selected ? "ring-gradient" : "glass hover:bg-ink-800/80"
-        }`}
-      >
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">Copilot</span>
           <Badge tone={status.tone}>{status.label}</Badge>
-          <Chip>HTTP {reply.code}</Chip>
-          <Chip>
-            <Timer className="size-3" aria-hidden />
-            {reply.ms} ms
-          </Chip>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelect();
-            }}
-            aria-pressed={selected}
-            className="ml-auto rounded-md px-2 py-0.5 text-xs text-ink-400 ring-1 ring-inset ring-white/10 transition hover:text-ink-100 focus-visible:ring-brand-500"
-          >
-            {selected ? "Etapas ao lado" : "Ver etapas"}
-          </button>
-          {body?.guardrails.reason && (
-            <Chip className="text-warn">
-              <ShieldAlert className="size-3" aria-hidden />
-              {REASON_LABEL[body.guardrails.reason] ?? body.guardrails.reason}
-            </Chip>
+          {body?.guardrails.reason && <span className="text-xs text-ink-3">{REASON_LABEL[body.guardrails.reason] ?? body.guardrails.reason}</span>}
+        </div>
+
+        <div className="mt-1.5">
+          {body ? (
+            <Answer text={answerText} animate={animate} onCite={cite} />
+          ) : (
+            <div className="rounded-lg border border-bad/20 bg-bad-soft px-3.5 py-2.5 text-sm text-bad">
+              {answerText}
+              {reply.code === 422 && <div className="mt-1 text-xs text-ink-2">O erro 422 não devolve o texto enviado (LGPD).</div>}
+            </div>
           )}
         </div>
 
-        <div className="mt-3">
-          <Answer text={answerText} animate={animate} onCite={cite} />
-          {reply.code === 422 && <p className="mt-2 text-xs text-ink-400">O erro 422 não devolve o texto enviado (LGPD).</p>}
-        </div>
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3">{facts}</div>
 
-        {body && (body.category || body.routing || body.guardrails.pii_masked.length > 0) && (
-          <div className="reveal mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {body.category && (
-              <Fact icon={<Tags className="size-3" />} label="Fila prevista">
-                <span className="block truncate" title={body.category}>
-                  {body.category}
-                </span>
-              </Fact>
-            )}
-            {body.confidence != null && (
-              <Fact icon={<Gauge className="size-3" />} label="Confiança">
-                {pct(body.confidence)}
-                <Bar value={body.confidence} className="mt-1.5" />
-              </Fact>
-            )}
-            {body.routing && (
-              <Fact icon={<GitBranch className="size-3" />} label="Roteamento">
-                {ROUTING_LABEL[body.routing.reason]}
-              </Fact>
-            )}
-            <Fact icon={<Lock className="size-3" />} label="Dados pessoais">
-              {body.guardrails.pii_masked.length ? (
-                <span className="text-warn">Mascarados: {piiList(body.guardrails.pii_masked)}</span>
-              ) : (
-                <span className="text-ink-300">Nenhum encontrado</span>
-              )}
-            </Fact>
-          </div>
-        )}
-
-        {body && body.sources.length > 0 && (
-          <div className="reveal mt-4">
-            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium tracking-wider text-ink-400 uppercase">
-              <FileText className="size-3" aria-hidden /> Fontes no manual
-            </div>
-            <div className="grid gap-2 md:grid-cols-2">
-              {body.sources.map((source) => (
-                <article
-                  key={`${source.page}-${source.score}`}
-                  data-page={source.page}
-                  className={`rounded-xl bg-ink-900/70 p-3 ring-1 ring-inset transition ${page === source.page ? "ring-brand-500/60" : "ring-white/6"}`}
-                >
-                  <header className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-brand-400">Página {source.page}</span>
-                    <span className="text-ink-400">similaridade {dec(source.score)}</span>
-                  </header>
-                  <Bar value={source.score} className="my-2" />
-                  <p className="line-clamp-4 text-xs leading-5 text-ink-300">{source.excerpt}</p>
-                  <p className="mt-1 truncate text-[11px] text-ink-600">{source.source}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="reveal mt-3">
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              setShowJson((value) => !value);
-            }}
-            className="inline-flex items-center gap-1.5 text-xs text-ink-400 transition hover:text-ink-100"
-          >
-            <Braces className="size-3.5" aria-hidden />
-            {showJson ? "Esconder" : "Ver"} JSON da API
-            <ChevronDown className={`size-3.5 transition ${showJson ? "rotate-180" : ""}`} aria-hidden />
-          </button>
-          {showJson && (
-            <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-ink-950/80 p-3 font-mono text-[11px] leading-5 text-ink-300 ring-1 ring-inset ring-white/6">
-              {JSON.stringify(reply.body, null, 2)}
-            </pre>
+        <div className="mt-2 -ml-2 flex flex-wrap gap-1">
+          {body && body.sources.length > 0 && (
+            <Action icon={<FileText className="size-3.5" aria-hidden />} active={showSources} onClick={() => setShowSources((value) => !value)}>
+              Fontes ({body.sources.length})
+            </Action>
           )}
+          <Action icon={<ListChecks className="size-3.5" aria-hidden />} active={selected} onClick={onSelect}>
+            Etapas
+          </Action>
+          <Action icon={<Braces className="size-3.5" aria-hidden />} active={showJson} onClick={() => setShowJson((value) => !value)}>
+            JSON
+          </Action>
         </div>
+
+        {showSources && body && (
+          <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+            {body.sources.map((source) => (
+              <li key={`${source.page}-${source.score}`} className={`px-3.5 py-3 ${page === source.page ? "bg-pine-soft/60" : ""}`}>
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-medium text-ink">
+                    Página {source.page} · <span className="font-normal text-ink-3">{source.source}</span>
+                  </span>
+                  <span className="text-ink-3">similaridade {dec(source.score)}</span>
+                </div>
+                <p className="mt-1 line-clamp-3 text-sm leading-6 text-ink-2">{source.excerpt}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {showJson && (
+          <pre className="mt-2 max-h-80 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-xs leading-5 text-ink-2">
+            {JSON.stringify(reply.body, null, 2)}
+          </pre>
+        )}
       </div>
     </div>
   );

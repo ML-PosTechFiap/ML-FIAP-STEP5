@@ -139,8 +139,8 @@ Um front em **React + Vite + Tailwind CSS + GSAP** (`frontend/`), servido pela p
 
 | Aba | O que mostra |
 |---|---|
-| **Copilot** | Chat no estilo de assistente de IA, com exemplos em um clique (dúvidas técnicas, prompt injection, tema proibido, e-mail e CPF mascarados, cobrança encaminhada, fora do manual e os dois erros de validação). A resposta aparece palavra por palavra, com as páginas citadas, fila prevista, confiança, dados mascarados, fontes do manual e o JSON da API. Ao lado, o **caminho do chamado**: as 8 etapas (validação, guardrail de entrada, LGPD, triagem, roteamento, busca no manual, LLM e guardrail de saída) acendem em sequência, em verde, amarelo ou vermelho. |
-| **Triagem** | O modelo da etapa 1 sozinho: fila prevista, anel de confiança e barras das filas mais prováveis. |
+| **Copilot** | Chat com barra lateral e caixa de mensagem, como os assistentes conhecidos, com exemplos em um clique (dúvidas técnicas, prompt injection, tema proibido, e-mail e CPF mascarados, cobrança encaminhada, fora do manual e os dois erros de validação). A resposta aparece palavra por palavra, com as páginas citadas, fila prevista, confiança, dados mascarados, fontes do manual e o JSON da API. Ao lado, o painel **Etapas da resposta** mostra as 8 etapas (validação, guardrail de entrada, LGPD, triagem, roteamento, busca no manual, LLM e guardrail de saída) da mensagem selecionada: executada, alerta, bloqueio ou não executada. |
+| **Triagem** | O modelo da etapa 1 sozinho: fila prevista, confiança e barras das filas mais prováveis. |
 | **Observabilidade** | O resumo do Evidently (degradado × controle): colunas com drift, queda da acurácia, p-valor por coluna e links para os dois relatórios HTML. |
 | **Projeto** | As 4 etapas do enunciado, com os números deste repositório. |
 

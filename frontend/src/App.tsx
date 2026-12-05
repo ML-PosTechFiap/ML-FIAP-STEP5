@@ -1,43 +1,73 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { Aurora } from "./components/Aurora";
-import { TopBar, type Tab } from "./components/TopBar";
+import { MobileHeader, Sidebar, type ApiState, type Tab } from "./components/Sidebar";
+import { api, type Health } from "./lib/api";
 import { d, gsap, useGSAP } from "./lib/motion";
 import { CopilotView } from "./views/CopilotView";
 import { DriftView } from "./views/DriftView";
 import { ProjectView } from "./views/ProjectView";
 import { TriageView } from "./views/TriageView";
 
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-5xl px-6 py-8">{children}</div>
+    </div>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>("copilot");
+  const [chatKey, setChatKey] = useState(0);
+  const [apiState, setApiState] = useState<ApiState>({ health: null, down: false });
   const view = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    api
+      .health()
+      .then((result) => setApiState(result.code === 200 ? { health: result.body as Health, down: false } : { health: null, down: true }))
+      .catch(() => setApiState({ health: null, down: true }));
+  }, []);
 
   useGSAP(
     () => {
-      gsap.fromTo(view.current, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: d(0.45), ease: "power2.out" });
+      gsap.fromTo(view.current, { opacity: 0 }, { opacity: 1, duration: d(0.2), ease: "none" });
     },
     { dependencies: [tab] },
   );
 
+  const newChat = () => {
+    setTab("copilot");
+    setChatKey((key) => key + 1);
+  };
+
   return (
-    <div className="min-h-full">
-      <Aurora />
-      <TopBar tab={tab} onTab={setTab} />
-      <main className="mx-auto max-w-[1400px] px-5 py-5">
-        <div ref={view}>
-          {/* The chat stays mounted, so switching tabs keeps the conversation. */}
-          <div hidden={tab !== "copilot"}>
-            <CopilotView />
+    <div className="flex h-full">
+      <Sidebar tab={tab} onTab={setTab} onNewChat={newChat} api={apiState} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <MobileHeader tab={tab} onTab={setTab} onNewChat={newChat} />
+        <main ref={view} className="min-h-0 flex-1">
+          {/* The chat stays mounted, so switching sections keeps the conversation. */}
+          <div hidden={tab !== "copilot"} className="h-full">
+            <CopilotView key={chatKey} />
           </div>
-          {tab === "triage" && <TriageView />}
-          {tab === "drift" && <DriftView />}
-          {tab === "project" && <ProjectView />}
-        </div>
-      </main>
-      <footer className="mx-auto max-w-[1400px] px-5 pb-6 text-[11px] text-ink-400">
-        Respostas vindas só do manual em PDF do roteador fictício Orbitlink AX3000. Esta página chama a própria API; nada é guardado
-        no navegador.
-      </footer>
+          {tab === "triage" && (
+            <Page>
+              <TriageView />
+            </Page>
+          )}
+          {tab === "drift" && (
+            <Page>
+              <DriftView />
+            </Page>
+          )}
+          {tab === "project" && (
+            <Page>
+              <ProjectView />
+            </Page>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

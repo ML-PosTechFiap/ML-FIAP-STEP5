@@ -1,8 +1,8 @@
-import { ArrowUp, Ban, MessageSquareText, Route, ShieldAlert, Trash2, User, Wrench, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, Ban, PanelRightClose, PanelRightOpen, Route, ShieldAlert, Wrench, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AssistantMessage, Thinking, type Reply } from "../components/AssistantMessage";
-import { PipelinePanel } from "../components/PipelinePanel";
+import { Inspector } from "../components/Inspector";
 import { api } from "../lib/api";
 import { EXAMPLES, KIND_LABEL, MAX_CHARS, type ExampleKind } from "../lib/labels";
 import { d, gsap, useGSAP } from "../lib/motion";
@@ -14,72 +14,117 @@ const KIND_ICON: Record<ExampleKind, LucideIcon> = { rag: Wrench, guard: ShieldA
 
 let nextId = 1;
 
-function UserBubble({ text }: { text: string }) {
-  const shown = text.trim() ? text : "(só espaços)";
+function UserMessage({ text }: { text: string }) {
   return (
-    <div className="flex justify-end gap-3">
-      <div className="max-w-[80%] rounded-2xl rounded-tr-md bg-gradient-to-br from-brand-500/25 to-brand-600/20 px-4 py-2.5 text-[15px] leading-6 text-ink-100 ring-1 ring-inset ring-brand-500/25">
-        <p className="line-clamp-5 break-words whitespace-pre-wrap">{shown}</p>
-        {text.length > 300 && <p className="mt-1 text-[11px] text-ink-400">{text.length} caracteres</p>}
-      </div>
-      <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink-700 ring-1 ring-white/10">
-        <User className="size-4 text-ink-300" aria-hidden />
+    <div className="flex justify-end">
+      <div className="max-w-[78%] rounded-3xl bg-sidebar px-4 py-2.5 text-[15px] leading-6 text-ink">
+        <p className="line-clamp-6 break-words whitespace-pre-wrap">{text.trim() ? text : <span className="text-ink-3">(só espaços)</span>}</p>
+        {text.length > 300 && <p className="mt-1 text-xs text-ink-3">{text.length} caracteres</p>}
       </div>
     </div>
   );
 }
 
-function Welcome({ onPick }: { onPick: (text: string) => void }) {
+function Composer({ value, onChange, onSend, busy }: { value: string; onChange: (value: string) => void; onSend: () => void; busy: boolean }) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const node = area.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.min(node.scrollHeight, 200)}px`;
+  }, [value]);
+  useEffect(() => {
+    if (!busy) area.current?.focus();
+  }, [busy]);
+  const length = value.trim().length;
+  return (
+    <form
+      className="rounded-2xl border border-line-strong bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition focus-within:border-pine/50"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend();
+      }}
+    >
+      <label htmlFor="question" className="sr-only">
+        Chamado ou pergunta
+      </label>
+      <textarea
+        id="question"
+        ref={area}
+        rows={1}
+        value={value}
+        maxLength={1200}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            onSend();
+          }
+        }}
+        placeholder="Descreva o problema com o roteador (em inglês, como o manual)"
+        className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 text-ink outline-none placeholder:text-ink-3"
+      />
+      <div className="flex items-center justify-between gap-3 px-3 pb-2.5">
+        <span className={`pl-1 text-xs tabular-nums ${length > MAX_CHARS ? "font-medium text-bad" : "text-ink-3"}`}>
+          {length}/{MAX_CHARS} · Enter envia, Shift+Enter quebra a linha
+        </span>
+        <button
+          type="submit"
+          disabled={busy}
+          aria-label="Enviar"
+          className="grid size-8 place-items-center rounded-full bg-pine text-white transition hover:bg-pine-dark disabled:bg-line-strong"
+        >
+          <ArrowUp className="size-4" aria-hidden />
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function EmptyState({ composer, onPick }: { composer: ReactNode; onPick: (text: string) => void }) {
   const root = useRef<HTMLDivElement>(null);
   useGSAP(
     () => {
-      const tl = gsap.timeline();
-      tl.from(".hero > *", { opacity: 0, y: 16, duration: d(0.7), stagger: d(0.1), ease: "power3.out" });
-      tl.from(".example", { opacity: 0, y: 14, scale: 0.98, duration: d(0.45), stagger: d(0.04), ease: "power2.out" }, "-=0.35");
+      gsap.from(".fade-in", { opacity: 0, y: 6, duration: d(0.35), stagger: d(0.05), ease: "power1.out" });
     },
     { scope: root },
   );
   const kinds = Object.keys(KIND_LABEL) as ExampleKind[];
   return (
-    <div ref={root} className="mx-auto flex max-w-3xl flex-col items-center py-8 text-center">
-      <div className="hero flex flex-col items-center">
-        <span className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/5 px-3 py-1 text-xs text-ink-300 ring-1 ring-white/10">
-          <span className="size-1.5 rounded-full bg-ok shadow-[0_0_8px] shadow-ok" /> Manual do roteador Orbitlink AX3000 indexado
-        </span>
-        <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">
-          Como posso <span className="text-gradient">ajudar</span> hoje?
-        </h1>
-        <p className="mt-3 max-w-xl text-ink-300">
-          Descreva o problema. O chamado passa por validação, guardrails e triagem, e as dúvidas técnicas são respondidas só com
-          o manual em PDF, citando a página.
+    <div ref={root} className="flex-1 overflow-y-auto px-4">
+      <div className="mx-auto w-full max-w-3xl pt-[10vh] pb-10">
+        <h1 className="fade-in text-center text-3xl font-semibold tracking-tight">Como posso ajudar?</h1>
+        <p className="fade-in mx-auto mt-2 max-w-xl text-center text-[15px] leading-6 text-ink-2">
+          Pergunte sobre o roteador Orbitlink AX3000. As dúvidas técnicas são respondidas só com o manual em PDF, citando a página.
         </p>
-      </div>
-      <div className="mt-8 grid w-full gap-3 text-left sm:grid-cols-2">
-        {kinds.map((kind) => {
-          const Icon = KIND_ICON[kind];
-          return (
-            <div key={kind} className="example glass rounded-2xl p-3">
-              <div className="mb-2 flex items-center gap-2 px-1 text-xs font-medium text-ink-300">
-                <Icon className="size-3.5 text-brand-400" aria-hidden />
-                {KIND_LABEL[kind]}
+        <div className="fade-in mt-8">{composer}</div>
+        <div className="mt-10 grid gap-6 sm:grid-cols-2">
+          {kinds.map((kind) => {
+            const Icon = KIND_ICON[kind];
+            return (
+              <div key={kind} className="fade-in">
+                <div className="mb-2 flex items-center gap-1.5 px-1 text-xs font-medium text-ink-3">
+                  <Icon className="size-3.5" aria-hidden />
+                  {KIND_LABEL[kind]}
+                </div>
+                <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                  {EXAMPLES.filter((example) => example.kind === kind).map((example) => (
+                    <button
+                      key={example.label}
+                      type="button"
+                      onClick={() => onPick(example.text)}
+                      title={example.text.trim() ? example.text.slice(0, 160) : "(só espaços)"}
+                      className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition hover:bg-canvas"
+                    >
+                      <span className="text-ink">{example.label}</span>
+                      <span className="text-right text-xs text-ink-3">{example.hint}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid gap-1.5">
-                {EXAMPLES.filter((example) => example.kind === kind).map((example) => (
-                  <button
-                    key={example.label}
-                    type="button"
-                    onClick={() => onPick(example.text)}
-                    title={example.text.trim() ? example.text.slice(0, 160) : "(só espaços)"}
-                    className="group flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm text-ink-100 transition hover:bg-white/6"
-                  >
-                    <span>{example.label}</span>
-                    <span className="text-[11px] text-ink-400 transition group-hover:text-brand-400">{example.hint}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -91,8 +136,8 @@ export function CopilotView() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
+  const [showSteps, setShowSteps] = useState(true);
   const thread = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
 
   const selectedReply = useMemo(() => {
     const message = messages.find((item) => item.id === selected);
@@ -105,13 +150,6 @@ export function CopilotView() {
   useEffect(() => {
     thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
-
-  useEffect(() => {
-    const area = input.current;
-    if (!area) return;
-    area.style.height = "auto";
-    area.style.height = `${Math.min(area.scrollHeight, 180)}px`;
-  }, [text]);
 
   async function send(question: string) {
     if (busy) return;
@@ -130,112 +168,76 @@ export function CopilotView() {
     setFresh(replyId);
     setMessages((list) => list.map((item) => (item.id === replyId ? { ...item, reply } : item)));
     setBusy(false);
-    input.current?.focus();
   }
 
-  const length = text.trim().length;
+  const composer = <Composer value={text} onChange={setText} onSend={() => send(text)} busy={busy} />;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="glass flex h-[calc(100vh-150px)] min-h-[560px] flex-col overflow-hidden rounded-2xl">
-        <div ref={thread} className="flex-1 space-y-5 overflow-y-auto px-4 py-5 md:px-6" aria-live="polite">
-          {messages.length === 0 ? (
-            <Welcome onPick={send} />
-          ) : (
-            messages.map((message) =>
-              message.role === "user" ? (
-                <UserBubble key={message.id} text={message.text} />
-              ) : message.reply ? (
-                <AssistantMessage
-                  key={message.id}
-                  reply={message.reply}
-                  selected={message.id === selected}
-                  animate={message.id === fresh}
-                  onSelect={() => setSelected(message.id)}
-                />
-              ) : (
-                <Thinking key={message.id} />
-              ),
-            )
-          )}
-        </div>
-
-        <div className="border-t border-white/6 bg-ink-900/60 p-3 md:p-4">
-          {messages.length > 0 && (
-            <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
-              {EXAMPLES.map((example) => (
-                <button
-                  key={example.label}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => send(example.text)}
-                  className="shrink-0 rounded-full bg-white/5 px-3 py-1 text-xs text-ink-300 ring-1 ring-inset ring-white/10 transition hover:text-ink-100 hover:ring-brand-500/40 disabled:opacity-40"
-                >
-                  {example.label}
-                </button>
-              ))}
-            </div>
-          )}
-          <form
-            className="ring-gradient flex items-end gap-2 rounded-2xl p-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              send(text);
-            }}
-          >
-            <MessageSquareText className="mb-2.5 ml-2 size-5 shrink-0 text-ink-400" aria-hidden />
-            <label htmlFor="question" className="sr-only">
-              Chamado ou pergunta
-            </label>
-            <textarea
-              id="question"
-              ref={input}
-              rows={1}
-              value={text}
-              maxLength={1200}
-              onChange={(event) => setText(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  send(text);
-                }
-              }}
-              placeholder="Pergunte sobre o roteador (em inglês, como o manual)…"
-              className="max-h-44 flex-1 resize-none bg-transparent py-2 text-[15px] text-ink-100 placeholder:text-ink-400 focus:outline-none"
-            />
-            <span className={`mb-2.5 text-xs tabular-nums ${length > MAX_CHARS ? "font-semibold text-bad" : "text-ink-400"}`}>
-              {length}/{MAX_CHARS}
-            </span>
-            <button
-              type="submit"
-              disabled={busy}
-              aria-label="Enviar"
-              className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-400 via-brand-500 to-brand-600 text-white shadow-lg shadow-brand-500/30 transition hover:brightness-110 disabled:opacity-50"
-            >
-              <ArrowUp className="size-5" aria-hidden />
-            </button>
-          </form>
-          <div className="mt-2 flex items-center justify-between px-1 text-[11px] text-ink-400">
-            <span>Enter envia · Shift+Enter quebra a linha · o envio vazio mostra a validação</span>
-            {messages.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMessages([]);
-                  setSelected(null);
-                }}
-                className="inline-flex items-center gap-1 transition hover:text-ink-100"
-              >
-                <Trash2 className="size-3" aria-hidden /> Limpar conversa
-              </button>
-            )}
+    <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
+          <div className="truncate text-sm">
+            <span className="font-medium">Copilot</span>
+            <span className="ml-2 text-ink-3">Manual do roteador Orbitlink AX3000</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowSteps((value) => !value)}
+            aria-pressed={showSteps}
+            className="hidden items-center gap-1.5 rounded-md px-2 py-1 text-xs text-ink-2 transition hover:bg-line/60 xl:inline-flex"
+          >
+            {showSteps ? <PanelRightClose className="size-4" aria-hidden /> : <PanelRightOpen className="size-4" aria-hidden />}
+            Etapas
+          </button>
         </div>
-      </div>
 
-      <aside className="lg:sticky lg:top-24 lg:self-start">
-        <PipelinePanel steps={steps} runKey={runKey} />
-      </aside>
+        {messages.length === 0 ? (
+          <EmptyState composer={composer} onPick={send} />
+        ) : (
+          <>
+            <div ref={thread} className="flex-1 overflow-y-auto" aria-live="polite">
+              <div className="mx-auto max-w-3xl space-y-8 px-4 py-8">
+                {messages.map((message) =>
+                  message.role === "user" ? (
+                    <UserMessage key={message.id} text={message.text} />
+                  ) : message.reply ? (
+                    <AssistantMessage
+                      key={message.id}
+                      reply={message.reply}
+                      selected={message.id === selected}
+                      animate={message.id === fresh}
+                      onSelect={() => {
+                        setSelected(message.id);
+                        setShowSteps(true);
+                      }}
+                    />
+                  ) : (
+                    <Thinking key={message.id} />
+                  ),
+                )}
+              </div>
+            </div>
+            <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+              <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+                {EXAMPLES.map((example) => (
+                  <button
+                    key={example.label}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => send(example.text)}
+                    className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink-2 transition hover:border-line-strong hover:text-ink disabled:opacity-50"
+                  >
+                    {example.label}
+                  </button>
+                ))}
+              </div>
+              {composer}
+              <p className="mt-2 text-center text-xs text-ink-3">As respostas vêm só do manual em PDF do roteador fictício Orbitlink AX3000.</p>
+            </div>
+          </>
+        )}
+      </div>
+      {showSteps && <Inspector steps={steps} runKey={runKey} />}
     </div>
   );
 }

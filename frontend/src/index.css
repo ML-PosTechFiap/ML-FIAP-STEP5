@@ -1,44 +1,28 @@
 @import "tailwindcss";
 
+/* Light, neutral canvas with a single pine-green accent. No gradients, glows or glass. */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --color-ink-950: #05070d;
-  --color-ink-900: #0a0e18;
-  --color-ink-800: #111727;
-  --color-ink-700: #1a2236;
-  --color-ink-600: #273049;
-  --color-ink-400: #7d89a6;
-  --color-ink-300: #a7b1c8;
-  --color-ink-100: #e6ebf5;
-  --color-brand-400: #38bdf8;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #a855f7;
-  --color-ok: #34d399;
-  --color-warn: #fbbf24;
-  --color-bad: #f87171;
-  --color-info: #60a5fa;
-}
-
-@utility glass {
-  background: color-mix(in srgb, var(--color-ink-800) 72%, transparent);
-  border: 1px solid color-mix(in srgb, white 7%, transparent);
-  backdrop-filter: blur(18px) saturate(140%);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, white 5%, transparent) inset, 0 20px 60px -30px rgb(0 0 0 / 0.8);
-}
-
-@utility text-gradient {
-  background-image: linear-gradient(100deg, var(--color-brand-400), var(--color-brand-500) 45%, var(--color-brand-600));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-@utility ring-gradient {
-  background:
-    linear-gradient(var(--color-ink-900), var(--color-ink-900)) padding-box,
-    linear-gradient(120deg, var(--color-brand-400), var(--color-brand-500), var(--color-brand-600)) border-box;
-  border: 1px solid transparent;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-canvas: #f7f7f4;
+  --color-sidebar: #eeefea;
+  --color-surface: #ffffff;
+  --color-line: #e2e4de;
+  --color-line-strong: #cbd0c8;
+  --color-ink: #1a1d1b;
+  --color-ink-2: #474d49;
+  --color-ink-3: #636965;
+  --color-pine: #1f5c4d;
+  --color-pine-dark: #174539;
+  --color-pine-soft: #e2ede8;
+  --color-ok: #2b7149;
+  --color-ok-soft: #e4f1e8;
+  --color-warn: #8a5a0b;
+  --color-warn-soft: #f6eddb;
+  --color-bad: #a8362e;
+  --color-bad-soft: #f8e5e2;
+  --color-info: #2d5c88;
+  --color-info-soft: #e3ecf5;
 }
 
 @layer base {
@@ -48,28 +32,23 @@
     height: 100%;
   }
   body {
-    @apply bg-ink-950 text-ink-100 antialiased;
-    font-feature-settings: "cv11", "ss01";
+    @apply bg-canvas text-ink antialiased;
   }
   ::selection {
-    background: color-mix(in srgb, var(--color-brand-500) 45%, transparent);
+    background: var(--color-pine-soft);
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-ink-600) transparent;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-pine);
+    outline-offset: 2px;
   }
 }
 
-.grid-bg {
-  background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 75%);
-}
-
 .thinking-dot {
-  animation: thinking 1.2s infinite ease-in-out;
+  animation: thinking 1.1s infinite ease-in-out;
 }
 .thinking-dot:nth-child(2) {
   animation-delay: 0.15s;
@@ -82,11 +61,9 @@
   80%,
   100% {
     opacity: 0.25;
-    transform: translateY(0);
   }
   40% {
     opacity: 1;
-    transform: translateY(-3px);
   }
 }
 
