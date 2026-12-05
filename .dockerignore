@@ -23,6 +23,10 @@ artifacts/*
 !artifacts/evidently/
 artifacts/evidently/.gitkeep
 
+# Built inside the image (frontend stage)
+frontend/node_modules
+frontend/dist
+
 # Not needed to run or build
 tests/
 notebooks/

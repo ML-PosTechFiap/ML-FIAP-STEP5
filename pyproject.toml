@@ -72,7 +72,7 @@ addopts = "-q"
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["artifacts", "data", "models", "notebooks"]
+extend-exclude = ["artifacts", "data", "models", "notebooks", "frontend"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "N"]

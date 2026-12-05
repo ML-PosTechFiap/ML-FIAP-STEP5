@@ -29,3 +29,14 @@ updates:
           - "*"
     cooldown:
       default-days: 7
+
+  - package-ecosystem: npm
+    directory: "/frontend"
+    schedule:
+      interval: weekly
+    groups:
+      frontend:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7

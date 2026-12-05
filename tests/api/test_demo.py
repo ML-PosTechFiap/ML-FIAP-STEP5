@@ -1,4 +1,4 @@
-"""The presentation page (/demo): served with a strict CSP, fixed assets only, drift summary and reports."""
+"""The presentation page (/demo): React build served with a strict CSP, hashed assets only, drift summary/reports."""
 
 import json
 
@@ -7,38 +7,56 @@ import pytest
 from api.routes import demo
 
 
+@pytest.fixture
+def dist_dir(tmp_path, monkeypatch):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><script type="module" src="/demo/assets/index-abc123.js"></script>', encoding="utf-8"
+    )
+    (tmp_path / "assets" / "index-abc123.js").write_text("console.log(1)", encoding="utf-8")
+    (tmp_path / "assets" / "index-abc123.css").write_text("body{}", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("no", encoding="utf-8")
+    monkeypatch.setattr(demo, "DIST_DIR", tmp_path)
+    return tmp_path
+
+
 def test_root_redirects_to_demo(client):
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 307
     assert response.headers["location"] == "/demo"
 
 
-def test_demo_page_has_strict_content_security_policy(client):
-    response = client.get("/demo")
+@pytest.mark.parametrize("path", ["/demo", "/demo/"])
+def test_demo_page_has_strict_content_security_policy(client, dist_dir, path):
+    response = client.get(path)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     csp = response.headers["content-security-policy"]
     assert "default-src 'none'" in csp and "script-src 'self'" in csp and "connect-src 'self'" in csp
-    assert "unsafe-inline" not in csp
+    assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
     assert response.headers["x-content-type-options"] == "nosniff"
-    assert "/demo/assets/app.js" in response.text and "<script>" not in response.text
 
 
-@pytest.mark.parametrize(("name", "kind"), [("app.js", "text/javascript"), ("app.css", "text/css")])
-def test_demo_assets_are_served(client, name, kind):
+def test_demo_page_explains_how_to_build_when_missing(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(demo, "DIST_DIR", tmp_path / "missing")
+    response = client.get("/demo")
+    assert response.status_code == 503
+    assert "npm run build" in response.text
+
+
+@pytest.mark.parametrize(("name", "kind"), [("index-abc123.js", "text/javascript"), ("index-abc123.css", "text/css")])
+def test_hashed_assets_are_served_with_long_cache(client, dist_dir, name, kind):
     response = client.get(f"/demo/assets/{name}")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith(kind)
+    assert "immutable" in response.headers["cache-control"]
 
 
-@pytest.mark.parametrize("name", ["index.html", "..%2F..%2Fmain.py", "other.js", "%2Fetc%2Fpasswd"])
-def test_only_listed_assets_are_served(client, name):
+@pytest.mark.parametrize(
+    "name", ["..%2Fsecret.txt", "..%2Findex.html", "secret.txt", "missing-1.js", "a.b.js", "%2Fetc%2Fpasswd", "x.html"]
+)
+def test_only_flat_js_and_css_assets_are_served(client, dist_dir, name):
     assert client.get(f"/demo/assets/{name}").status_code == 404
-
-
-def test_demo_script_never_writes_api_values_as_html(client):
-    script = client.get("/demo/assets/app.js").text
-    assert "innerHTML" not in script and "insertAdjacentHTML" not in script and "eval(" not in script
 
 
 def test_demo_routes_stay_out_of_the_openapi_schema(client):

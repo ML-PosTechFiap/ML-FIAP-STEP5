@@ -13,8 +13,18 @@
 ARG PYTHON_IMAGE=python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # ghcr.io/astral-sh/uv:0.12.23
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.23@sha256:61d393e44e249f2e4b526b6c7ddcecce245946826e608e11c93ad4f5bba55b21
+# node:24-alpine (multi-arch OCI index); only builds the /demo page, nothing from it reaches the final image but dist/
+ARG NODE_IMAGE=node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
 
 FROM ${UV_IMAGE} AS uv
+
+# 0) Página de apresentação (/demo): React + Vite, lock do npm. A imagem da API leva só o build estático.
+FROM ${NODE_IMAGE} AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
 
 # 1) Dependências (só pyproject + uv.lock: o cache de camada sobrevive a mudanças de código).
 #    deps-api: só o runtime da API (grupo principal do pyproject). deps-ml: + grupo "ml" (MLflow, treino, manual).
@@ -97,6 +107,7 @@ COPY manuals ./manuals
 COPY artifacts/evidently/drift_summary.json artifacts/evidently/drift_report.html artifacts/evidently/drift_report_control.html ./artifacts/evidently/
 COPY --from=artifacts /app/models ./models
 COPY --from=artifacts /app/.cache/huggingface ./.cache/huggingface
+COPY --from=frontend /frontend/dist ./frontend/dist
 
 USER 10001:10001
 EXPOSE 8000

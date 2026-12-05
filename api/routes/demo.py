@@ -1,35 +1,41 @@
-"""Presentation page (/demo): a static front over the same API, plus the drift reports for the video.
+"""Presentation page (/demo): the React build of frontend/ (Vite), served by the API, plus the drift reports.
 
 The page calls /health, /triage and /chat from the browser (same origin), so it shows exactly what a client
-gets. Everything the API returns is written with textContent, never as HTML. The Evidently reports are static
-files produced by scripts/generate_drift_report.py and are served as they are.
+gets. Build it with `cd frontend && npm ci && npm run build` (the Docker image does it). The Evidently reports are
+static files produced by scripts/generate_drift_report.py and are served as they are.
 """
 
 import json
-from pathlib import Path
+import re
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from src.config import ROOT
 
 router = APIRouter(include_in_schema=False)
 
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static" / "demo"
+DIST_DIR = ROOT / "frontend" / "dist"
 EVIDENTLY_DIR = ROOT / "artifacts" / "evidently"
 REPORTS = {"degraded": "drift_report.html", "control": "drift_report_control.html"}
-ASSETS = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
+ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
+ASSET_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(js|css)$")  # Vite's hashed file names; no separators, no dots before
 
-# The page loads only its own CSS/JS and calls only this API. Inline code and other origins are refused.
+# The page loads only its own files and calls only this API. Inline scripts and other origins are refused.
+# Inline styles set from JavaScript (React and GSAP animations) go through the CSSOM, which CSP allows.
+PAGE_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
+    "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
 PAGE_HEADERS = {
-    "Content-Security-Policy": (
-        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
-        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    ),
+    "Content-Security-Policy": PAGE_CSP,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
-    "Cache-Control": "no-cache",
 }
+NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>Front não compilado</title>
+<body style="font-family:system-ui;background:#05070d;color:#e6ebf5;padding:40px">
+<h1>Front não compilado</h1><p>Rode <code>cd frontend &amp;&amp; npm ci &amp;&amp; npm run build</code> e recarregue.
+A API continua em <a style="color:#38bdf8" href="/docs">/docs</a>.</p></body>"""
 
 
 @router.get("/")
@@ -38,15 +44,26 @@ def root() -> RedirectResponse:
 
 
 @router.get("/demo")
-def demo_page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html", media_type="text/html; charset=utf-8", headers=PAGE_HEADERS)
+@router.get("/demo/")
+def demo_page():
+    index = DIST_DIR / "index.html"
+    if not index.is_file():
+        return HTMLResponse(NOT_BUILT, status_code=503, headers={"Cache-Control": "no-store"})
+    headers = {**PAGE_HEADERS, "Cache-Control": "no-cache"}
+    return FileResponse(index, media_type="text/html; charset=utf-8", headers=headers)
 
 
 @router.get("/demo/assets/{name}")
 def demo_asset(name: str) -> FileResponse:
-    if name not in ASSETS:  # fixed list: no path from the client reaches the file system
+    # Only flat, hashed .js/.css names from the build folder: no path from the client reaches other files.
+    path = DIST_DIR / "assets" / name
+    if not ASSET_NAME.fullmatch(name) or not path.is_file():
         raise HTTPException(404)
-    return FileResponse(STATIC_DIR / name, media_type=ASSETS[name], headers=PAGE_HEADERS)
+    return FileResponse(
+        path,
+        media_type=ASSET_TYPES[path.suffix],
+        headers={**PAGE_HEADERS, "Cache-Control": "public, max-age=31536000, immutable"},
+    )
 
 
 @router.get("/demo/drift/summary")

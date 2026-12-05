@@ -17,7 +17,8 @@ Tudo roda em **Docker** e foi desenhado para escalar na nuvem com proteção de 
 ## Estrutura
 
 ```
-api/            FastAPI: main.py, routes/ (health, triage, chat, demo), schemas/ (Pydantic), dependencies/, middleware/, static/demo/ (página de apresentação)
+api/            FastAPI: main.py, routes/ (health, triage, chat, demo), schemas/ (Pydantic), dependencies/, middleware/
+frontend/       página de apresentação /demo: React + Vite + Tailwind + GSAP (src/views, src/components, src/lib)
 src/config.py   caminhos e parâmetros (dataset, semente, MLflow, modelo servido)
 src/ml/         preprocessing/ (limpeza e dataset), training/ (pipelines, train, tune), evaluation/, prediction/
 src/rag/        ingestion/ (PDF), chunking/, retrieval/ (FAISS + BM25 híbrido), generation/ (prompt, LLM, respondedor extrativo), evidence.py, text_units.py, service.py, evaluation.py
@@ -134,15 +135,24 @@ A predição usa a mesma limpeza do treino, que mascara e-mails, telefones e URL
 
 ### Página de apresentação (`/demo`)
 
-Uma página servida pela própria API para demonstrar o projeto sem Postman. Ela chama `/health`, `/triage` e `/chat` do navegador, então mostra exatamente o que um cliente recebe:
+Um front em **React + Vite + Tailwind CSS + GSAP** (`frontend/`), servido pela própria API em `/demo`. Ele chama `/health`, `/triage` e `/chat` do navegador, então mostra exatamente o que um cliente recebe:
 
-- **Estado:** modelo e versão do registry, trechos do manual e se o LLM tem chave.
-- **Caminho do chamado:** as 8 etapas (validação, guardrail de entrada, LGPD, triagem, roteamento, busca no manual, LLM e guardrail de saída) acendem em verde, amarelo ou vermelho a cada resposta, e as que não rodaram ficam apagadas.
-- **Exemplos em um clique:** dúvidas técnicas, prompt injection, tema proibido, e-mail e CPF mascarados, cobrança encaminhada, pergunta fora do manual e os dois erros de validação (vazio e mais de 1000 caracteres).
-- **Resposta:** texto com as páginas citadas, fila prevista e confiança, dados pessoais mascarados, fontes do manual com a similaridade e o JSON bruto da API. "Só triagem" mostra as filas mais prováveis.
-- **Drift:** o resumo do `drift_summary.json` (degradado × controle, p-valor por coluna, queda da acurácia) e os dois relatórios do Evidently, que a imagem Docker leva.
+| Aba | O que mostra |
+|---|---|
+| **Copilot** | Chat no estilo de assistente de IA, com exemplos em um clique (dúvidas técnicas, prompt injection, tema proibido, e-mail e CPF mascarados, cobrança encaminhada, fora do manual e os dois erros de validação). A resposta aparece palavra por palavra, com as páginas citadas, fila prevista, confiança, dados mascarados, fontes do manual e o JSON da API. Ao lado, o **caminho do chamado**: as 8 etapas (validação, guardrail de entrada, LGPD, triagem, roteamento, busca no manual, LLM e guardrail de saída) acendem em sequência, em verde, amarelo ou vermelho. |
+| **Triagem** | O modelo da etapa 1 sozinho: fila prevista, anel de confiança e barras das filas mais prováveis. |
+| **Observabilidade** | O resumo do Evidently (degradado × controle): colunas com drift, queda da acurácia, p-valor por coluna e links para os dois relatórios HTML. |
+| **Projeto** | As 4 etapas do enunciado, com os números deste repositório. |
 
-É HTML, CSS e JavaScript puros em `api/static/demo/`, sem build e sem dependência nova. A página tem Content-Security-Policy estrita (só os próprios arquivos e a própria API) e escreve tudo o que vem da API como texto, nunca como HTML. O link do MLflow aponta para `http://localhost:5050`, a porta do compose.
+```bash
+cd frontend && npm ci && npm run build      # gera frontend/dist, que a API serve em http://localhost:8000/demo
+npm run dev                                 # desenvolvimento em http://localhost:5173/demo/ (chama a API local na porta 8000)
+npm run typecheck && npm test               # TypeScript e testes (Vitest)
+```
+
+A imagem Docker compila o front sozinha (estágio `frontend`, Node 24) e leva só o build estático. Sem o build, `/demo` explica como gerá-lo; a API continua igual.
+
+**Segurança:** a página tem Content-Security-Policy estrita (só os próprios arquivos e a própria API, sem script inline), só serve os arquivos `.js` e `.css` do build com nomes fixos, e escreve tudo o que vem da API como texto, nunca como HTML. As animações respeitam a opção do sistema de reduzir movimento. O link do MLflow aponta para `http://localhost:5050`, a porta do compose.
 
 ## /chat — RAG sobre o manual com guardrails
 
@@ -489,7 +499,8 @@ O `Dockerfile` é multi-stage, com uv, e gera duas imagens a partir de um **clon
 2. `ruff check` e `ruff format --check`;
 3. confere se o `requirements.txt` bate com o lock;
 4. `pytest`;
-5. em seguida, o **build da imagem** com um smoke test: sobe o container em modo `offline` e chama `/health`, `/triage` e `/chat`.
+5. em paralelo, o job `frontend`: `npm ci`, TypeScript, Vitest e o build do Vite;
+6. em seguida, o **build da imagem** com um smoke test: sobe o container em modo `offline` e chama `/health`, `/triage`, `/chat`, a página `/demo` (e o JS dela) e o resumo e o relatório de drift.
 
 ## Arquitetura de nuvem (AWS)
 
