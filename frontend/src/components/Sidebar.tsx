@@ -44,7 +44,7 @@ function ApiStatus({ api }: { api: ApiState }) {
 function Brand() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="grid size-8 place-items-center rounded-lg bg-pine text-white">
+      <div className="grid size-8 place-items-center rounded-lg bg-accent text-on-accent">
         <LifeBuoy className="size-4" aria-hidden />
       </div>
       <div className="leading-tight">
@@ -78,7 +78,7 @@ export function Sidebar({ tab, onTab, onNewChat, api }: NavProps & { api: ApiSta
         </button>
       </div>
       <nav className="mt-5 space-y-0.5 px-3" aria-label="Seções">
-        <div className="px-2 pb-1.5 text-xs font-medium text-ink-3">Demonstração</div>
+        <div className="px-2 pb-1.5 font-mono text-[11px] font-medium tracking-wider text-ink-3 uppercase">Demonstração</div>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -95,10 +95,10 @@ export function Sidebar({ tab, onTab, onNewChat, api }: NavProps & { api: ApiSta
         ))}
       </nav>
       <div className="mt-auto space-y-2 border-t border-line px-4 py-4 text-xs">
-        <div className="pb-0.5 font-medium text-ink-3">Estado da API</div>
+        <div className="pb-1 font-mono text-[11px] font-medium tracking-wider text-ink-3 uppercase">Estado da API</div>
         <ApiStatus api={api} />
         <div className="flex gap-3 pt-2">
-          <a href="/docs" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink-2 hover:text-pine">
+          <a href="/docs" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink-2 hover:text-accent">
             <BookOpen className="size-3.5" aria-hidden /> Swagger
           </a>
           <a
@@ -106,7 +106,7 @@ export function Sidebar({ tab, onTab, onNewChat, api }: NavProps & { api: ApiSta
             target="_blank"
             rel="noopener noreferrer"
             title="MLflow UI do docker compose (porta 5050)"
-            className="inline-flex items-center gap-1 text-ink-2 hover:text-pine"
+            className="inline-flex items-center gap-1 text-ink-2 hover:text-accent"
           >
             <ExternalLink className="size-3.5" aria-hidden /> MLflow
           </a>

@@ -39,7 +39,7 @@ function Composer({ value, onChange, onSend, busy }: { value: string; onChange: 
   const length = value.trim().length;
   return (
     <form
-      className="rounded-2xl border border-line-strong bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition focus-within:border-pine/50"
+      className="rounded-2xl border border-line-strong bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.02)] transition focus-within:border-accent/50"
       onSubmit={(event) => {
         event.preventDefault();
         onSend();
@@ -65,14 +65,14 @@ function Composer({ value, onChange, onSend, busy }: { value: string; onChange: 
         className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 text-ink outline-none placeholder:text-ink-3"
       />
       <div className="flex items-center justify-between gap-3 px-3 pb-2.5">
-        <span className={`pl-1 text-xs tabular-nums ${length > MAX_CHARS ? "font-medium text-bad" : "text-ink-3"}`}>
+        <span className={`pl-1 font-mono text-[11px] tabular-nums ${length > MAX_CHARS ? "font-medium text-bad" : "text-ink-3"}`}>
           {length}/{MAX_CHARS} · Enter envia, Shift+Enter quebra a linha
         </span>
         <button
           type="submit"
           disabled={busy}
           aria-label="Enviar"
-          className="grid size-8 place-items-center rounded-full bg-pine text-white transition hover:bg-pine-dark disabled:bg-line-strong"
+          className="grid size-8 place-items-center rounded-full bg-accent text-on-accent transition hover:bg-accent-strong disabled:bg-line-strong"
         >
           <ArrowUp className="size-4" aria-hidden />
         </button>

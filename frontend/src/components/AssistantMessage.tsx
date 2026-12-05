@@ -16,7 +16,7 @@ const ERROR_TITLE: Record<number, string> = {
 
 function Avatar() {
   return (
-    <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-pine text-white">
+    <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-on-accent">
       <LifeBuoy className="size-3.5" aria-hidden />
     </div>
   );
@@ -45,7 +45,7 @@ function Action({ icon, children, active, onClick }: { icon: ReactNode; children
       onClick={onClick}
       aria-pressed={active}
       className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition ${
-        active ? "bg-pine-soft text-pine" : "text-ink-2 hover:bg-line/60 hover:text-ink"
+        active ? "bg-accent-soft text-accent" : "text-ink-2 hover:bg-line/60 hover:text-ink"
       }`}
     >
       {icon}
@@ -115,7 +115,7 @@ export function AssistantMessage({
           )}
         </div>
 
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3">{facts}</div>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-ink-3">{facts}</div>
 
         <div className="mt-2 -ml-2 flex flex-wrap gap-1">
           {body && body.sources.length > 0 && (
@@ -134,7 +134,7 @@ export function AssistantMessage({
         {showSources && body && (
           <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
             {body.sources.map((source) => (
-              <li key={`${source.page}-${source.score}`} className={`px-3.5 py-3 ${page === source.page ? "bg-pine-soft/60" : ""}`}>
+              <li key={`${source.page}-${source.score}`} className={`px-3.5 py-3 ${page === source.page ? "bg-accent-soft/60" : ""}`}>
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="font-medium text-ink">
                     Página {source.page} · <span className="font-normal text-ink-3">{source.source}</span>

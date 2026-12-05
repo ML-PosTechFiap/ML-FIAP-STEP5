@@ -25,7 +25,7 @@ export function StateIcon({ state, className = "size-4" }: { state: StepState; c
     case "bad":
       return <CircleX className={`${className} text-bad`} aria-hidden />;
     case "run":
-      return <LoaderCircle className={`${className} animate-spin text-pine`} aria-hidden />;
+      return <LoaderCircle className={`${className} animate-spin text-accent`} aria-hidden />;
     case "skip":
       return <CircleMinus className={`${className} text-line-strong`} aria-hidden />;
     default:
@@ -36,9 +36,9 @@ export function StateIcon({ state, className = "size-4" }: { state: StepState; c
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
 /** Thin horizontal bar that grows to `value` (0..1). */
-export function Bar({ value, tone = "pine", className = "" }: { value: number; tone?: "pine" | "ok" | "bad"; className?: string }) {
+export function Bar({ value, tone = "accent", className = "" }: { value: number; tone?: "accent" | "ok" | "bad"; className?: string }) {
   const fill = useRef<HTMLDivElement>(null);
-  const color = { pine: "bg-pine", ok: "bg-ok", bad: "bg-bad" }[tone];
+  const color = { accent: "bg-accent", ok: "bg-ok", bad: "bg-bad" }[tone];
   useGSAP(
     () => {
       gsap.fromTo(fill.current, { scaleX: 0 }, { scaleX: clamp(value), duration: d(0.6), ease: "power2.out" });
@@ -69,5 +69,5 @@ export function PageHeader({ title, description, aside }: { title: string; descr
 }
 
 export function Label({ children }: { children: ReactNode }) {
-  return <div className="text-xs font-medium text-ink-3">{children}</div>;
+  return <div className="font-mono text-[11px] font-medium tracking-wider text-ink-3 uppercase">{children}</div>;
 }

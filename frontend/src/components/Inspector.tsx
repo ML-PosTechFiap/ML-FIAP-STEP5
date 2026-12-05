@@ -7,7 +7,7 @@ import { StateIcon } from "./ui";
 
 const NOTE: Record<StepState, string> = {
   idle: "text-ink-3",
-  run: "text-pine",
+  run: "text-accent",
   ok: "text-ok",
   warn: "text-warn",
   bad: "text-bad",
@@ -32,7 +32,7 @@ export function Inspector({ steps, runKey, onClose }: { steps: StepView[]; runKe
   }, [onClose]);
   return (
     <>
-      <div aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-ink/25 xl:hidden" />
+      <div aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-black/60 xl:hidden" />
       <aside
         ref={root}
         className="fixed inset-y-0 right-0 z-40 flex w-80 max-w-[88vw] shrink-0 flex-col overflow-y-auto border-l border-line bg-surface shadow-xl xl:static xl:z-auto xl:shadow-none"

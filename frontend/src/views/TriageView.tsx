@@ -55,7 +55,7 @@ export function TriageView() {
             onChange={(event) => setText(event.target.value)}
             rows={5}
             maxLength={1200}
-            className="mt-2 w-full resize-none rounded-lg border border-line-strong bg-surface p-3 text-sm leading-6 outline-none focus:border-pine/60"
+            className="mt-2 w-full resize-none rounded-lg border border-line-strong bg-surface p-3 text-sm leading-6 outline-none focus:border-accent/60"
           />
           <div className="mt-2 flex items-center justify-between">
             <span className="text-xs text-ink-3 tabular-nums">
@@ -65,7 +65,7 @@ export function TriageView() {
               type="button"
               disabled={busy}
               onClick={() => run()}
-              className="inline-flex items-center gap-2 rounded-lg bg-pine px-4 py-2 text-sm font-medium text-white transition hover:bg-pine-dark disabled:bg-line-strong"
+              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent transition hover:bg-accent-strong disabled:bg-line-strong"
             >
               {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
               Classificar
@@ -103,7 +103,7 @@ export function TriageView() {
             <div>
               <Label>Fila prevista</Label>
               <div className="mt-1 text-2xl font-semibold tracking-tight">{ok.category}</div>
-              <div className="mt-1 text-sm text-ink-2">
+              <div className="mt-1 font-mono text-xs text-ink-2">
                 Confiança {pct(ok.confidence)} · {ok.model_name} versão {ok.model_version ?? "—"} do registry · {result.ms} ms
               </div>
               <div className="mt-6">
@@ -115,7 +115,7 @@ export function TriageView() {
                         {item.category}
                       </span>
                       <Bar value={item.probability} />
-                      <span className="text-right text-ink-3 tabular-nums">{pct(item.probability)}</span>
+                      <span className="text-right font-mono text-xs text-ink-3 tabular-nums">{pct(item.probability)}</span>
                     </div>
                   ))}
                 </div>

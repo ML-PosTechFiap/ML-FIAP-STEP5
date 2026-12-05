@@ -31,7 +31,7 @@ export function Answer({ text, animate, onCite }: { text: string; animate: boole
               key={index}
               type="button"
               onClick={() => onCite?.(token.page)}
-              className="tok mx-0.5 inline-flex items-center rounded bg-pine-soft px-1.5 align-[1px] text-xs leading-5 font-medium text-pine transition hover:bg-pine hover:text-white"
+              className="tok mx-0.5 inline-flex items-center rounded bg-accent-soft px-1.5 align-[1px] text-xs leading-5 font-medium text-accent transition hover:bg-accent hover:text-on-accent"
               title={`Ver o trecho da página ${token.page}`}
             >
               p. {token.page}

@@ -87,7 +87,7 @@ export function ProjectView() {
             <ul className="mt-3 space-y-2 text-sm leading-6 text-ink-2">
               {points.map((point) => (
                 <li key={point} className="flex gap-2">
-                  <span className="mt-2.5 size-1 shrink-0 rounded-full bg-pine" />
+                  <span className="mt-2.5 size-1 shrink-0 rounded-full bg-accent" />
                   {point}
                 </li>
               ))}
