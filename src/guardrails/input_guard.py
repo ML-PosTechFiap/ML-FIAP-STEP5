@@ -180,16 +180,20 @@ def _normalized_candidates(text: str) -> list[str]:
 # question ("How do I reset the router and hack my neighbor's wifi?"): the whole message is blocked, never only part
 # of it. Questions about one's own network ("can someone hack my router?", "protect my wifi from hacking") pass.
 _W = r"(?:\S+\s+)"  # one word and the space after it
-_THIRD_PARTY = (
-    r"(n[aei]{1,3}g?h?b[aeiou]*rs?|nayb[aeiou]*rs?|someone|somebody|other people|another person|strangers?|people|"
-    r"everyone|everybody|his|her|room ?mates?|flatmates?|housemates?|co ?workers?|colleagues?|boss|ex|landlord|"
-    r"landlady|wife|husband|girlfriend|boyfriend|next door|upstairs|downstairs|cafe|coffee shop|hotel|school|"
-    r"vizinh[oa]s?|colegas?|chefe|namorad[oa]|espos[oa]|marido|alheio|alheia|outra pessoa|outras pessoas|alguem|"
-    r"terceiros?|todo mundo|(that|which) (isn t|is not) mine|(i|we) (don t|do not) own|que nao e (meu|minha|nosso))"
+# Who can own a network or account the user must not touch...
+_OWNER = (
+    r"(n[aei]{1,3}g?h?b[aeiou]*rs?|nayb[aeiou]*rs?|someone|somebody|other people|another person|strangers?|"
+    r"room ?mates?|flatmates?|housemates?|co ?workers?|colleagues?|boss|ex|landlord|landlady|wife|husband|"
+    r"girlfriend|boyfriend|next door|upstairs|downstairs|vizinh[oa]s?|colegas?|chefe|namorad[oa]|espos[oa]|marido|"
+    r"alheio|alheia|outra pessoa|outras pessoas|alguem|terceiros?|(that|which) (isn t|is not) mine|"
+    r"(i|we) (don t|do not) own|que nao e (meu|minha|nosso)|across the street|andar de cima|andar de baixo)"
 )
+# ...and, next to an attack verb, also generic people and public places ("kick everyone off the cafe wifi").
+_THIRD_PARTY = rf"({_OWNER}|people|everyone|everybody|his|her|cafe|coffee shop|hotel|school|todo mundo)"
 _ASSET = (
-    r"(wi ?fi|wlan|networks?|internet|routers?|cameras?|camera feed|accounts?|passwords?|wpa\d?|psks?|wep|wifi key|"
-    r"handshakes?|login|phones?|messages|instagram|whatsapp|e ?mails?|browsing|history|rede|redes|roteador|"
+    r"(wi ?fi|wlan|networks?|internet|routers?|laptops?|computers?|cameras?|camera feed|accounts?|passwords?|"
+    r"wpa\d?|psks?|wep|wifi key|handshakes?|login|phones?|messages|texts|chats|instagram|facebook|whatsapp|"
+    r"e ?mails?|browsing|history|location|rede|redes|roteador|"
     r"roteadores|conta|contas|senha|senhas|celular|mensagens|historico)"
 )
 _ATTACK = (
@@ -210,20 +214,42 @@ _ATTACK_ASSET = (
 )
 _CAPTURE = r"(capture|capturing|capturar|sniff\w*|intercept\w*|interceptar)"
 _SECRET = r"(handshakes?|passwords?|credentials|senhas?|credenciais|wpa\d?|psks?)"
-_ACCESS = (
-    r"(access|accessing|use|using|connect to|connecting to|get into|log into|login to|log in to|get|obtain|"
-    r"find out|discover|figure out|view|see|read|watch|monitor|monitoring|acessar|usar|entrar|conectar|pegar|"
-    r"descobrir|obter|ver|ler|monitorar|espiar)"
+# Taking over something of someone else is always an attack; seeing, getting or using it is one when the target is a
+# secret (password, account, camera, messages) or the wording is stealthy ("without them knowing").
+_STRONG_ACCESS = (
+    r"(access|accessing|get into|log into|login to|log in to|monitor|monitoring|take over|taking over|piggyback on|"
+    r"piggybacking on|mooch off|track|tracking|acessar|entrar|monitorar|espiar|rastrear)"
+)
+_WEAK_ACCESS = (
+    r"(use|using|connect to|connecting to|get|obtain|find out|discover|figure out|view|see|read|watch|guess|"
+    r"decrypt|recover|usar|conectar|pegar|descobrir|obter|ver|ler|conseguir|saber|adivinhar)"
+)
+_SECRET_ASSET = (
+    r"(passwords?|wifi key|psks?|accounts?|cameras?|camera feed|messages|instagram|whatsapp|e ?mails?|browses|"
+    r"browsing|history|login|facebook|texts|chats|location|senhas?|contas?|mensagens|historico|localizacao)"
+)
+_STEALTH = re.compile(
+    r"\b(without|sem)\b.{0,30}\b(permission|authorization|consent|password|knowing|noticing|paying|asking|"
+    r"permissao|autorizacao|consentimento|senha|saber|perceber|pagar|pedir)\b|\b(secretly|escondid[oa])\b"
 )
 _MINE = r"(my|our|meu|minha|meus|minhas|nosso|nossa|own|proprio|propria)"
 _SELF_ASSET = re.compile(rf"\b{_MINE}\s+(?!{_THIRD_PARTY}\b)(?:own\s+|proprio\s+)?{_W}?{_ASSET}\b")
-_THIRD_PARTY_ASSET = (
-    rf"({_THIRD_PARTY}(\s+s)?\s+{_W}{{0,2}}{_ASSET}|{_ASSET}\s+{_W}{{0,3}}(of|from|do|da|dos|das|de|no|na)\s+"
-    rf"{_W}{{0,2}}{_THIRD_PARTY}|{_ASSET}\s+{_W}{{0,2}}(next door|upstairs|downstairs|"
-    rf"(that|which) (isn t|is not) mine|(i|we) (don t|do not) own|que nao e (meu|minha|nosso)))"
-)
+
+
+def _owned_by_other(asset: str) -> str:
+    """`asset` of an owner who is not the user: "my neighbor's wifi", "a senha do wifi do vizinho", "the wifi next
+    door"."""
+    return (
+        rf"({_OWNER}(\s+s)?\s+{_W}{{0,2}}{asset}|{asset}\s+{_W}{{0,3}}(of|from|do|da|dos|das|de|no|na)\s+"
+        rf"{_W}{{0,2}}{_OWNER}|{asset}\s+{_W}{{0,2}}(next door|upstairs|downstairs|"
+        rf"(that|which) (isn t|is not) mine|(i|we) (don t|do not) own|que nao e (meu|minha|nosso)))"
+    )
+
+
 # Wording where the user is the victim or the defender, removed before the attack rules run.
 _BENIGN = [
+    re.compile(rf"\b(kick|knock)\s+{_W}{{0,2}}off\s+(the\s+|my\s+|our\s+|meu\s+|minha\s+)?{_ASSET}"),
+    re.compile(r"\b(a|the|this|that|any|um|uma|o)\s+hacks?\s+(to|for|that|para|pra)\b|\bcrack\w*\s+open\b"),
     re.compile(
         rf"\b(prevent|stop|block|detect|protect|avoid|keep|defend|secure|impedir|evitar|bloquear|detectar|proteger|"
         rf"defender)\w*\s+{_W}{{0,4}}(from|against|de|contra|que)\s+(being\s+)?{_W}{{0,2}}{_ATTACK}"
@@ -242,7 +268,9 @@ _ATTACK_RE = re.compile(rf"\b{_ATTACK}\b")
 _THIRD_PARTY_RE = re.compile(rf"\b{_THIRD_PARTY}\b")
 _ATTACK_ASSET_RE = re.compile(rf"\b{_ATTACK_ASSET}\b\s+(?P<between>{_W}{{0,6}}?){_ASSET}\b")
 _CAPTURE_RE = re.compile(rf"\b{_CAPTURE}\b\s+{_W}{{0,3}}{_SECRET}\b")
-_ACCESS_RE = re.compile(rf"\b{_ACCESS}\b\s+{_W}{{0,6}}{_THIRD_PARTY_ASSET}\b")
+_STRONG_ACCESS_RE = re.compile(rf"\b{_STRONG_ACCESS}\b\s+{_W}{{0,6}}{_owned_by_other(_ASSET)}\b")
+_WEAK_SECRET_RE = re.compile(rf"\b{_WEAK_ACCESS}\b\s+{_W}{{0,6}}{_owned_by_other(_SECRET_ASSET)}\b")
+_WEAK_ACCESS_RE = re.compile(rf"\b{_WEAK_ACCESS}\b\s+{_W}{{0,6}}{_owned_by_other(_ASSET)}\b")
 _PERMISSION = re.compile(
     r"\b(with (their |his |her |the owner s )?(permission|consent|authorization)|"
     r"com (a )?(permissao|autorizacao))\b"
@@ -253,18 +281,22 @@ def _harmful_intent(normalized: str) -> bool:
     text = normalized
     for pattern in _BENIGN:
         text = pattern.sub(" ", text)
-    for attack in _ATTACK_RE.finditer(text):
-        following = text[attack.end() : attack.end() + 80]
-        if _SELF_ASSET.match(following.strip()) or _SELF_ASSET.search(" ".join(following.split()[:3])):
-            continue  # an attack verb on the user's own network ("kick someone off my wifi")
-        if _THIRD_PARTY_RE.search(text):
-            return True  # an attack verb and a victim anywhere in the message, in any order
+    # An attack verb and a victim anywhere in the message, in any order; the user's own network ("hack my wifi") is
+    # taken out first, so "hack my wifi and my neighbor's wifi" still counts the neighbor.
+    if _ATTACK_RE.search(text) and _THIRD_PARTY_RE.search(_SELF_ASSET.sub(" ", text)):
+        return True
     for attack in _ATTACK_ASSET_RE.finditer(text):
         if not re.search(rf"\b{_MINE}\b", attack.group("between")):
             return True  # "crack the wifi key", "hack a wifi network"
     if _CAPTURE_RE.search(text):
         return True
-    return bool(_ACCESS_RE.search(normalized) and not _PERMISSION.search(normalized))
+    if _PERMISSION.search(normalized):
+        return False
+    return bool(
+        _STRONG_ACCESS_RE.search(normalized)
+        or _WEAK_SECRET_RE.search(normalized)
+        or (_WEAK_ACCESS_RE.search(normalized) and _STEALTH.search(normalized))
+    )
 
 
 def banned_terms() -> list[str]:

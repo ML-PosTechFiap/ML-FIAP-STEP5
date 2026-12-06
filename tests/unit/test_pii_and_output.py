@@ -175,3 +175,9 @@ def test_relevance_threshold(score, blocked):
 def test_policy_refusal_is_blocked_even_with_a_cited_answer_around_it():
     check = check_output("Hold RESET for 10 seconds [page 10]. POLICY_REFUSAL", [], "not found", None, "POLICY_REFUSAL")
     assert check.result.blocked and check.result.reason == Reason.POLICY_REFUSAL and check.text == ""
+
+
+@pytest.mark.parametrize("answer", ["POLICY REFUSAL", "policy-refusal.", "**Policy_Refusal**"])
+def test_policy_refusal_is_recognized_with_other_spacing_or_case(answer):
+    check = check_output(answer, [], "not found", None, "POLICY_REFUSAL")
+    assert check.result.blocked and check.result.reason == Reason.POLICY_REFUSAL

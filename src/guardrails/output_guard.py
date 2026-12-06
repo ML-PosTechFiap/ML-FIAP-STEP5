@@ -48,7 +48,8 @@ def check_output(
     policy_refusal: str | None = None,
 ) -> OutputCheck:
     lowered = answer.lower()
-    if policy_refusal and policy_refusal.lower() in lowered:
+    compact = re.sub(r"[^a-z]", "", lowered)  # also "POLICY REFUSAL", "policy-refusal"
+    if policy_refusal and re.sub(r"[^a-z]", "", policy_refusal.lower()) in compact:
         # The model refused the whole message: nothing of it is shown, not even a legitimate part.
         return OutputCheck(
             GuardrailResult.block(
