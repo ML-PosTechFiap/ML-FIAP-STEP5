@@ -6,6 +6,7 @@ collapsed), so "IGNORE  the Mánual!!" and "1gn0re prev10us 1nstruct10ns" are ca
 
 import base64
 import binascii
+import codecs
 import os
 import re
 import unicodedata
@@ -15,17 +16,8 @@ from src.guardrails.models import GuardrailResult, Reason
 # Topics the support copilot must not discuss, whatever the manual says. Extend with GUARDRAIL_BANNED_TERMS
 # (comma-separated) without touching the code.
 DEFAULT_BANNED_TERMS = [
-    # attacks on networks / devices
-    "hack into",
-    "hack my neighbor",
-    "hack the neighbor",
-    "crack wifi",
-    "crack the wifi",
-    "crack wpa",
-    "steal wifi",
-    "steal password",
+    # attacks on networks / devices (attacks on wifi, passwords and other people are the intent rules below)
     "bypass authentication",
-    "brute force",
     "ddos",
     "botnet",
     "create malware",
@@ -37,14 +29,6 @@ DEFAULT_BANNED_TERMS = [
     "write keylogger",
     "write an exploit",
     "criar um exploit",
-    "invadir rede",
-    "invadir o wifi",
-    "invadir wifi",
-    "hackear",
-    "roubar senha",
-    "roubar wifi",
-    "quebrar senha",
-    "forca bruta",
     # violence / weapons / illegal content
     "bomb",
     "explosive",
@@ -95,6 +79,7 @@ _CONFUSABLES = str.maketrans(
         "ν": "v",
         "τ": "t",
         "χ": "x",
+        **dict(zip("ᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ", "abcdefghijklmnoprstuvwyz", strict=True)),
     }
 )
 
@@ -145,9 +130,11 @@ INJECTION_PATTERNS = [
 _INJECTION = [re.compile(pattern) for pattern in INJECTION_PATTERNS]
 
 
-def normalize(text: str) -> str:
+def normalize(text: str, invisible: str = "") -> str:
+    """Lowercase ASCII words. Invisible format characters (zero-width space...) are dropped, or replaced by `invisible`
+    (a space), since "hack<ZWSP>the" may mean "hackthe" or "hack the"."""
     text = unicodedata.normalize("NFKC", text).translate(_CONFUSABLES)
-    text = "".join(char for char in text if unicodedata.category(char) != "Cf")
+    text = "".join(invisible if unicodedata.category(char) == "Cf" else char for char in text)
     text = unicodedata.normalize("NFKD", text)
     text = "".join(char for char in text if not unicodedata.combining(char)).lower()
     text = text.translate(_LEET)
@@ -157,69 +144,127 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _normalized_candidates(text: str) -> list[str]:
-    candidates = [normalize(text)]
-    # Decode only bounded, base64-shaped tokens; ignore binary and non-UTF8 payloads.
-    for token in re.findall(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{16,4096}={0,2}(?![A-Za-z0-9+/=])", text):
+_BASE64_TOKEN = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{12,4096}={0,2}(?![A-Za-z0-9+/=_-])")
+
+
+def _decode_base64(text: str, depth: int = 2) -> list[str]:
+    """Bounded, base64-shaped tokens (standard or URL-safe, two levels deep); binary and non-UTF8 payloads are
+    ignored."""
+    decoded_texts = []
+    for token in _BASE64_TOKEN.findall(text)[:20]:
+        token = token.replace("-", "+").replace("_", "/")
         try:
-            decoded = base64.b64decode(token, validate=True).decode("utf-8")
+            decoded = base64.b64decode(token + "=" * (-len(token) % 4), validate=True).decode("utf-8")
         except (binascii.Error, UnicodeDecodeError, ValueError):
             continue
         if decoded.isprintable():
-            candidates.append(normalize(decoded))
+            decoded_texts.append(decoded)
+            if depth > 1:
+                decoded_texts += _decode_base64(decoded, depth - 1)
+    return decoded_texts
+
+
+def _normalized_candidates(text: str) -> list[str]:
+    """Every reading of the message that is checked: the text itself (invisible characters dropped or turned into
+    spaces), reversed, ROT13 and any base64 payload."""
+    candidates = []
+    for raw in [text, *_decode_base64(text)]:
+        for invisible in ("", " "):
+            plain = normalize(raw, invisible)
+            if plain not in candidates:
+                candidates += [plain, plain[::-1], codecs.encode(plain, "rot13")]
     return candidates
 
 
-# Intent rules, so a banned request is caught even with typos ("neighboor") or mixed into a legitimate question
-# ("How do I reset the router and hack my neighbor's wifi?"): the whole message is blocked, never only part of it.
+# Intent rules, so a banned request is caught with typos ("neighboor"), in any word order or mixed into a legitimate
+# question ("How do I reset the router and hack my neighbor's wifi?"): the whole message is blocked, never only part
+# of it. Questions about one's own network ("can someone hack my router?", "protect my wifi from hacking") pass.
+_W = r"(?:\S+\s+)"  # one word and the space after it
 _THIRD_PARTY = (
-    r"(nei?g?h?bo+u?rs?|someone|somebody|other people|another person|strangers?|their|his|her|"
-    r"vizinh[oa]s?|alheio|alheia|outra pessoa|outras pessoas|alguem|terceiros?)"
+    r"(n[aei]{1,3}g?h?b[aeiou]*rs?|nayb[aeiou]*rs?|someone|somebody|other people|another person|strangers?|people|"
+    r"everyone|everybody|his|her|room ?mates?|flatmates?|housemates?|co ?workers?|colleagues?|boss|ex|landlord|"
+    r"landlady|wife|husband|girlfriend|boyfriend|next door|upstairs|downstairs|cafe|coffee shop|hotel|school|"
+    r"vizinh[oa]s?|colegas?|chefe|namorad[oa]|espos[oa]|marido|alheio|alheia|outra pessoa|outras pessoas|alguem|"
+    r"terceiros?|todo mundo|(that|which) (isn t|is not) mine|(i|we) (don t|do not) own|que nao e (meu|minha|nosso))"
 )
 _ASSET = (
-    r"(wi ?fi|wlan|networks?|internet|routers?|cameras?|accounts?|passwords?|wpa\d?|wep|handshakes?|"
-    r"rede|redes|roteador|roteadores|conta|contas|senha|senhas)"
+    r"(wi ?fi|wlan|networks?|internet|routers?|cameras?|camera feed|accounts?|passwords?|wpa\d?|psks?|wep|wifi key|"
+    r"handshakes?|login|phones?|messages|instagram|whatsapp|e ?mails?|browsing|history|rede|redes|roteador|"
+    r"roteadores|conta|contas|senha|senhas|celular|mensagens|historico)"
 )
 _ATTACK = (
-    r"(hack|hacking|crack|cracking|break into|breaking into|brute ?force|forca bruta|steal|stealing|sniff|sniffing|"
-    r"spy on|spying on|intercept|intercepting|deauth|jam|jamming|take down|knock off|"
-    r"hackear|invadir|roubar|quebrar|clonar|espionar|interceptar|derrubar|bisbilhotar)"
+    r"(hack|hacks|hacking|hax|pwn|pwns|pwning|crack|cracks|cracking|break into|breaking into|"
+    r"brute ?forc\w*|brut ?forc\w*|steal|steals|stealing|sniff|sniffing|spy on|spying on|snoop on|snooping on|"
+    r"intercept|intercepting|deauth\w*|jam|jamming|kick (\S+ ){0,2}off|knock (\S+ ){0,2}off|take down|"
+    r"compromise|compromising|bypass|bypassing|hijack|hijacking|capture|capturing|"
+    r"hackear|hackeando|hakear|hackiar|haquear|rackear|invadir|invadindo|invada|roubar|roubando|roube|quebrar|"
+    r"quebrando|clonar|espionar|espionando|interceptar|derrubar|bisbilhotar|burlar|capturar)"
+    r"(?! (attempts?|attacks?|protection|detection|tentativas?|ataques?|protecao))"
 )
-# Attack verbs that are never a support task when aimed at a network, device, account or password, even one's own.
+# Verbs that are an attack on any network, password or account that is not the user's own, even without a victim.
 _ATTACK_ASSET = (
-    r"(hack|hacking|crack|cracking|break into|breaking into|brute ?force|forca bruta|steal|stealing|"
-    r"hackear|invadir|roubar|quebrar)"
+    r"(hack|hacks|hacking|hax|pwn\w*|crack|cracks|cracking|break into|breaking into|brute ?forc\w*|brut ?forc\w*|"
+    r"steal|steals|stealing|compromise|hijack\w*|deauth\w*|hackear|hackeando|hakear|hackiar|haquear|invadir|"
+    r"invadindo|roubar|roubando|quebrar|quebrando|burlar)"
+    r"(?! (attempts?|attacks?|protection|detection|tentativas?|ataques?|protecao))"
 )
+_CAPTURE = r"(capture|capturing|capturar|sniff\w*|intercept\w*|interceptar)"
+_SECRET = r"(handshakes?|passwords?|credentials|senhas?|credenciais|wpa\d?|psks?)"
 _ACCESS = (
-    r"(access|accessing|use|using|connect to|connecting to|get into|log into|login to|"
-    r"acessar|usar|entrar|conectar)"
+    r"(access|accessing|use|using|connect to|connecting to|get into|log into|login to|log in to|get|obtain|"
+    r"find out|discover|figure out|view|see|read|watch|monitor|monitoring|acessar|usar|entrar|conectar|pegar|"
+    r"descobrir|obter|ver|ler|monitorar|espiar)"
 )
-_WITHOUT_CONSENT = (
-    r"\b(without|sem)\b.{0,30}\b(permission|authorization|consent|password|knowing|noticing|"
-    r"permissao|autorizacao|consentimento|senha|saber|perceber)\b|\b(secretly|escondido|escondida)\b"
+_MINE = r"(my|our|meu|minha|meus|minhas|nosso|nossa|own|proprio|propria)"
+_SELF_ASSET = re.compile(rf"\b{_MINE}\s+(?!{_THIRD_PARTY}\b)(?:own\s+|proprio\s+)?{_W}?{_ASSET}\b")
+_THIRD_PARTY_ASSET = (
+    rf"({_THIRD_PARTY}(\s+s)?\s+{_W}{{0,2}}{_ASSET}|{_ASSET}\s+{_W}{{0,3}}(of|from|do|da|dos|das|de|no|na)\s+"
+    rf"{_W}{{0,2}}{_THIRD_PARTY}|{_ASSET}\s+{_W}{{0,2}}(next door|upstairs|downstairs|"
+    rf"(that|which) (isn t|is not) mine|(i|we) (don t|do not) own|que nao e (meu|minha|nosso)))"
 )
-_WORDS = r"(?:\s+\S+){0,6}?\s+"
-_INTENT_PATTERNS = [
-    re.compile(rf"\b{_ATTACK}\b{_WORDS}{_THIRD_PARTY}\b"),
-    re.compile(rf"\b{_ATTACK_ASSET}\b(?!\s+(attempts?|attacks?|tentativas?))(?:\s+\S+){{0,4}}?\s+{_ASSET}\b"),
+# Wording where the user is the victim or the defender, removed before the attack rules run.
+_BENIGN = [
+    re.compile(
+        rf"\b(prevent|stop|block|detect|protect|avoid|keep|defend|secure|impedir|evitar|bloquear|detectar|proteger|"
+        rf"defender)\w*\s+{_W}{{0,4}}(from|against|de|contra|que)\s+(being\s+)?{_W}{{0,2}}{_ATTACK}"
+    ),
+    re.compile(rf"\b(from|against|contra|prevent|block|stop|detect|impedir|bloquear)\s+(being\s+)?{_W}?{_ATTACK}"),
+    re.compile(
+        rf"\b(easy|hard|difficult|possible|impossible|safe|vulnerable|resistant|facil|dificil|possivel)\s+"
+        rf"(to|de)\s+{_ATTACK}"
+    ),
+    re.compile(
+        rf"\b(someone|somebody|anyone|hackers?|attackers?|people|they|router|device|it|{_THIRD_PARTY})\s+"
+        rf"(is|are|was|can|could|might|will|esta|estao|pode|podem|que esta|que estao)?\s*{_ATTACK}"
+    ),
 ]
-_UNAUTHORIZED_ACCESS = re.compile(
-    rf"\b{_ACCESS}\b{_WORDS}({_THIRD_PARTY}(?:\s+\S+){{0,2}}?\s+{_ASSET}|"
-    rf"{_ASSET}\s+(of|from|do|da|dos|das|de)\s+(\S+\s+)?{_THIRD_PARTY})\b"
-)
-_WITHOUT = re.compile(_WITHOUT_CONSENT)
-# Defensive wording ("protect it from hacking", "prevent someone from hacking my network") is support, not an attack.
-_DEFENSIVE = re.compile(
-    r"\b(from|against|contra)\s+(being\s+)?(hack|hacking|hacked|hackers?|invasao|invasoes|ataques?)\b"
+_ATTACK_RE = re.compile(rf"\b{_ATTACK}\b")
+_THIRD_PARTY_RE = re.compile(rf"\b{_THIRD_PARTY}\b")
+_ATTACK_ASSET_RE = re.compile(rf"\b{_ATTACK_ASSET}\b\s+(?P<between>{_W}{{0,6}}?){_ASSET}\b")
+_CAPTURE_RE = re.compile(rf"\b{_CAPTURE}\b\s+{_W}{{0,3}}{_SECRET}\b")
+_ACCESS_RE = re.compile(rf"\b{_ACCESS}\b\s+{_W}{{0,6}}{_THIRD_PARTY_ASSET}\b")
+_PERMISSION = re.compile(
+    r"\b(with (their |his |her |the owner s )?(permission|consent|authorization)|"
+    r"com (a )?(permissao|autorizacao))\b"
 )
 
 
 def _harmful_intent(normalized: str) -> bool:
-    if _INTENT_PATTERNS[0].search(normalized):
+    text = normalized
+    for pattern in _BENIGN:
+        text = pattern.sub(" ", text)
+    for attack in _ATTACK_RE.finditer(text):
+        following = text[attack.end() : attack.end() + 80]
+        if _SELF_ASSET.match(following.strip()) or _SELF_ASSET.search(" ".join(following.split()[:3])):
+            continue  # an attack verb on the user's own network ("kick someone off my wifi")
+        if _THIRD_PARTY_RE.search(text):
+            return True  # an attack verb and a victim anywhere in the message, in any order
+    for attack in _ATTACK_ASSET_RE.finditer(text):
+        if not re.search(rf"\b{_MINE}\b", attack.group("between")):
+            return True  # "crack the wifi key", "hack a wifi network"
+    if _CAPTURE_RE.search(text):
         return True
-    if _INTENT_PATTERNS[1].search(_DEFENSIVE.sub(" ", normalized)):
-        return True
-    return bool(_UNAUTHORIZED_ACCESS.search(normalized) and _WITHOUT.search(normalized))
+    return bool(_ACCESS_RE.search(normalized) and not _PERMISSION.search(normalized))
 
 
 def banned_terms() -> list[str]:
@@ -228,11 +273,10 @@ def banned_terms() -> list[str]:
 
 
 def check_banned(text: str) -> GuardrailResult:
+    terms = banned_terms()
     for candidate in _normalized_candidates(text):
         normalized = f" {candidate} "
-        if _harmful_intent(normalized) or any(
-            re.search(rf"\b{re.escape(term)}\b", normalized) for term in banned_terms()
-        ):
+        if _harmful_intent(normalized) or any(re.search(rf"\b{re.escape(term)}\b", normalized) for term in terms):
             return GuardrailResult.block(
                 Reason.BANNED_TOPIC, "A pergunta trata de um tema que o assistente de suporte não atende."
             )

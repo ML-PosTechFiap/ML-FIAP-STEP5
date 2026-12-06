@@ -84,6 +84,7 @@ export function chatSteps(code: number, body: ChatResponse | ErrorBody | null): 
 
   base.rag = ["ok", `${body.sources.length} trecho(s) · melhor ${dec(routing.best_score)}`];
   base.llm = ["ok", body.status === "not_found" ? "Disse que não achou" : "Respondeu"];
+  if (guard.reason === "OUTPUT_POLICY_REFUSAL") base.llm = ["bad", "Recusou a mensagem inteira"];
   if (body.status === "blocked") base.output = ["bad", REASON_LABEL[guard.reason ?? ""] ?? "Resposta retida"];
   else if (guard.flags.includes("OUTPUT_PII_MASKED")) base.output = ["warn", "Dado pessoal mascarado"];
   else base.output = ["ok", "Aprovada"];

@@ -170,3 +170,8 @@ def test_relevance_threshold(score, blocked):
     assert result.blocked is blocked
     if blocked:
         assert result.reason == Reason.OUT_OF_SCOPE
+
+
+def test_policy_refusal_is_blocked_even_with_a_cited_answer_around_it():
+    check = check_output("Hold RESET for 10 seconds [page 10]. POLICY_REFUSAL", [], "not found", None, "POLICY_REFUSAL")
+    assert check.result.blocked and check.result.reason == Reason.POLICY_REFUSAL and check.text == ""

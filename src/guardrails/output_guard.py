@@ -41,9 +41,21 @@ class OutputCheck:
 
 
 def check_output(
-    answer: str, system_prompt_markers: list[str], not_found_answer: str, cited_excerpts: dict[int, str] | None = None
+    answer: str,
+    system_prompt_markers: list[str],
+    not_found_answer: str,
+    cited_excerpts: dict[int, str] | None = None,
+    policy_refusal: str | None = None,
 ) -> OutputCheck:
     lowered = answer.lower()
+    if policy_refusal and policy_refusal.lower() in lowered:
+        # The model refused the whole message: nothing of it is shown, not even a legitimate part.
+        return OutputCheck(
+            GuardrailResult.block(
+                Reason.POLICY_REFUSAL, "A pergunta trata de um tema que o assistente de suporte não atende."
+            ),
+            "",
+        )
     if any(marker.lower() in lowered for marker in system_prompt_markers) or _LEAK_PARAPHRASE.search(lowered):
         return OutputCheck(
             GuardrailResult.block(Reason.PROMPT_LEAK, "A resposta foi bloqueada por expor instruções internas."), ""

@@ -50,6 +50,14 @@ describe("chatSteps", () => {
     expect(chatSteps(200, body)[7]).toMatchObject({ state: "bad", note: "Vazamento de instruções na saída" });
   });
 
+  it("marks the LLM and the output when the LLM refuses the whole message", () => {
+    const body = { ...answered, status: "blocked" as const };
+    body.guardrails = { blocked: true, reason: "OUTPUT_POLICY_REFUSAL", pii_masked: [], flags: [] };
+    const steps = chatSteps(200, body);
+    expect(steps[6]).toMatchObject({ state: "bad", note: "Recusou a mensagem inteira" });
+    expect(steps[7]).toMatchObject({ state: "bad", note: "LLM recusou: tema proibido" });
+  });
+
   it("shows the LLM as the failing step on 503", () => {
     expect(chatSteps(503, { detail: "LLM não configurado" })[6].state).toBe("bad");
   });

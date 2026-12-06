@@ -142,6 +142,18 @@ def test_llm_leaking_the_prompt_is_blocked_at_the_output(manual_index):
     assert outcome.blocked and outcome.reason == Reason.PROMPT_LEAK and outcome.answer and outcome.sources == []
 
 
+def test_llm_policy_refusal_blocks_the_whole_message(manual_index):
+    # The model refuses a message with a forbidden part: nothing is answered, not even the legitimate part.
+    llm = RecordingChatModel(answers=["POLICY_REFUSAL"])
+    outcome = service(manual_index, llm).answer("reset the RESET button", StubPredictor("Technical Support"))
+    assert outcome.blocked and outcome.status == "blocked" and outcome.reason == Reason.POLICY_REFUSAL
+    assert outcome.sources == [] and "RESET" not in outcome.answer
+
+
+def test_prompt_asks_to_refuse_the_whole_message_when_any_part_is_forbidden():
+    assert "ANY part" in SYSTEM_PROMPT and "POLICY_REFUSAL" in SYSTEM_PROMPT
+
+
 def test_answer_without_citation_is_blocked(manual_index):
     llm = RecordingChatModel(answers=["Just unplug it, it usually works."])
     outcome = service(manual_index, llm).answer("reset the RESET button", StubPredictor("Technical Support"))

@@ -27,7 +27,13 @@ from src.guardrails.relevance import check_relevance
 from src.guardrails.scope import check_product_scope
 from src.ml.prediction.predictor import TriagePredictor
 from src.rag.generation.llm import LLMUnavailableError
-from src.rag.generation.prompt import ANSWER_PROMPT, NOT_FOUND_ANSWER, SYSTEM_PROMPT_MARKERS, format_context
+from src.rag.generation.prompt import (
+    ANSWER_PROMPT,
+    NOT_FOUND_ANSWER,
+    POLICY_REFUSAL,
+    SYSTEM_PROMPT_MARKERS,
+    format_context,
+)
 from src.rag.retrieval.vectorstore import ManualIndex
 from src.rag.routing import (
     INTENT_MAX_EVIDENCE,
@@ -175,7 +181,7 @@ class SupportChatService:
             {"context": format_context(hits), "question": text}
         )
         cited_excerpts = {hit.page: hit.document.page_content for hit in hits}
-        checked = check_output(raw_answer, SYSTEM_PROMPT_MARKERS, NOT_FOUND_ANSWER, cited_excerpts)
+        checked = check_output(raw_answer, SYSTEM_PROMPT_MARKERS, NOT_FOUND_ANSWER, cited_excerpts, POLICY_REFUSAL)
         outcome.flags += checked.result.flags
         if checked.result.blocked:
             outcome.status, outcome.answer = "blocked", checked.result.message

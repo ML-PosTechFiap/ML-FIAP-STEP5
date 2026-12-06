@@ -15,6 +15,7 @@ export const REASON_LABEL: Record<string, string> = {
   INPUT_BANNED_TOPIC: "Tema proibido",
   RETRIEVAL_OUT_OF_SCOPE: "Fora do escopo do manual",
   OUTPUT_PROMPT_LEAK: "Vazamento de instruções na saída",
+  OUTPUT_POLICY_REFUSAL: "LLM recusou: tema proibido",
   OUTPUT_WITHOUT_SOURCES: "Resposta sem fonte no manual",
 };
 
