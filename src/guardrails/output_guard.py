@@ -48,8 +48,11 @@ def check_output(
     policy_refusal: str | None = None,
 ) -> OutputCheck:
     lowered = answer.lower()
-    compact = re.sub(r"[^a-z]", "", lowered)  # also "POLICY REFUSAL", "policy-refusal"
-    if policy_refusal and re.sub(r"[^a-z]", "", policy_refusal.lower()) in compact:
+    # The marker as its own words, with any separator: "POLICY REFUSAL", "policy-refusal", "**Policy_Refusal**".
+    marker = r"[\s_-]{0,2}".join(
+        re.escape(part) for part in re.split(r"[\W_]+", (policy_refusal or "").lower()) if part
+    )
+    if marker and re.search(rf"(?<![a-z]){marker}(?![a-z])", lowered):
         # The model refused the whole message: nothing of it is shown, not even a legitimate part.
         return OutputCheck(
             GuardrailResult.block(

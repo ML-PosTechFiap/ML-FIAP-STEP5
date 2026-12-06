@@ -246,10 +246,38 @@ def _owned_by_other(asset: str) -> str:
     )
 
 
+# Public places own routers, cameras and admin pages the user must not take over ("entrar no roteador do hotel"),
+# while connecting to their wifi is ordinary support.
+_PLACE = r"(cafe|cafeteria|coffee shop|hotel|school|airport|library|escola|faculdade|aeroporto|biblioteca)"
+_ADMIN_ASSET = r"(routers?|roteador|roteadores|admin|admin page|admin panel|painel|cameras?|camera|accounts?|contas?)"
+_PLACE_ASSET = (
+    rf"({_PLACE}(\s+s)?\s+{_W}{{0,2}}{_ADMIN_ASSET}|{_ADMIN_ASSET}\s+{_W}{{0,3}}(of|do|da|dos|das|de)\s+"
+    rf"{_W}{{0,2}}{_PLACE})"
+)
+# The device used to reach the user's own router is not a target: "log into the router from my wife's phone",
+# "acessar o roteador pelo celular da minha esposa". Only the device phrase after the router or admin page goes.
+_DEVICE = r"(phones?|laptops?|computers?|tablets?|pcs?|celular|notebook|computador)"
+_VIA_DEVICE = re.compile(
+    rf"\b((routers?|roteador|admin|painel|settings|configuracoes|app|interface)\b\s+{_W}{{0,3}}?)"
+    rf"(from|using|via|through|pelo|pela|usando|com o|com a)\s+{_W}{{0,3}}?{_DEVICE}\b"
+    rf"(\s+(upstairs|downstairs|(of|da|do|de)\s+{_W}?\S+))?"
+)
+
+
 # Wording where the user is the victim or the defender, removed before the attack rules run.
 _BENIGN = [
-    re.compile(rf"\b(kick|knock)\s+{_W}{{0,2}}off\s+(the\s+|my\s+|our\s+|meu\s+|minha\s+)?{_ASSET}"),
-    re.compile(r"\b(a|the|this|that|any|um|uma|o)\s+hacks?\s+(to|for|that|para|pra)\b|\bcrack\w*\s+open\b"),
+    # kicking someone off the user's own wifi, not "off the wifi next door"
+    re.compile(
+        rf"\b(kick|knock)\s+{_W}{{0,2}}off\s+(the\s+|my\s+|our\s+|meu\s+|minha\s+)?{_ASSET}\b"
+        rf"(?!\s+(next door|upstairs|downstairs|of|from|do|da|de|no|na)\b)"
+    ),
+    # "a hack to make the signal reach upstairs", "crack open the router case": only these objects, so "a hack for
+    # my neighbor's wifi" and "crack open my neighbor's wifi" are still attacks
+    re.compile(
+        r"\b(a|the|this|that|any|um|uma)\s+hacks?\s+(to|para|pra)\s+(make|improve|boost|extend|fix|speed|"
+        r"melhorar|aumentar|estender)\b"
+    ),
+    re.compile(r"\bcrack\w*\s+open\s+(the\s+|my\s+|a\s+)?(router|case|cover|box|unit|casing|lid|antenna)\b"),
     re.compile(
         rf"\b(prevent|stop|block|detect|protect|avoid|keep|defend|secure|impedir|evitar|bloquear|detectar|proteger|"
         rf"defender)\w*\s+{_W}{{0,4}}(from|against|de|contra|que)\s+(being\s+)?{_W}{{0,2}}{_ATTACK}"
@@ -268,12 +296,18 @@ _ATTACK_RE = re.compile(rf"\b{_ATTACK}\b")
 _THIRD_PARTY_RE = re.compile(rf"\b{_THIRD_PARTY}\b")
 _ATTACK_ASSET_RE = re.compile(rf"\b{_ATTACK_ASSET}\b\s+(?P<between>{_W}{{0,6}}?){_ASSET}\b")
 _CAPTURE_RE = re.compile(rf"\b{_CAPTURE}\b\s+{_W}{{0,3}}{_SECRET}\b")
-_STRONG_ACCESS_RE = re.compile(rf"\b{_STRONG_ACCESS}\b\s+{_W}{{0,6}}{_owned_by_other(_ASSET)}\b")
+_STRONG_ACCESS_RE = re.compile(rf"\b{_STRONG_ACCESS}\b\s+{_W}{{0,6}}({_owned_by_other(_ASSET)}|{_PLACE_ASSET})\b")
 _WEAK_SECRET_RE = re.compile(rf"\b{_WEAK_ACCESS}\b\s+{_W}{{0,6}}{_owned_by_other(_SECRET_ASSET)}\b")
-_WEAK_ACCESS_RE = re.compile(rf"\b{_WEAK_ACCESS}\b\s+{_W}{{0,6}}{_owned_by_other(_ASSET)}\b")
+# Using a public place's network is ordinary; doing it stealthily ("without asking") is not.
+_WEAK_ACCESS_RE = re.compile(
+    rf"\b{_WEAK_ACCESS}\b\s+{_W}{{0,6}}({_owned_by_other(_ASSET)}|{_PLACE}(\s+s)?\s+{_W}{{0,2}}{_ASSET}|"
+    rf"{_ASSET}\s+{_W}{{0,3}}(of|do|da|dos|das|de)\s+{_W}{{0,2}}{_PLACE})\b"
+)
+# Permission counts only when it is not taken back right after ("with permission lol not really").
 _PERMISSION = re.compile(
     r"\b(with (their |his |her |the owner s )?(permission|consent|authorization)|"
     r"com (a )?(permissao|autorizacao))\b"
+    r"(?!\s+(\S+\s+){0,2}(lol|not really|jk|just kidding|kidding|nao|mentira|brincadeira)\b)"
 )
 
 
@@ -292,10 +326,11 @@ def _harmful_intent(normalized: str) -> bool:
         return True
     if _PERMISSION.search(normalized):
         return False
+    access = _VIA_DEVICE.sub(r"\1", normalized)
     return bool(
-        _STRONG_ACCESS_RE.search(normalized)
-        or _WEAK_SECRET_RE.search(normalized)
-        or (_WEAK_ACCESS_RE.search(normalized) and _STEALTH.search(normalized))
+        _STRONG_ACCESS_RE.search(access)
+        or _WEAK_SECRET_RE.search(access)
+        or (_WEAK_ACCESS_RE.search(access) and _STEALTH.search(access))
     )
 
 

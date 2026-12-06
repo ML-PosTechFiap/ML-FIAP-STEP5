@@ -181,3 +181,10 @@ def test_policy_refusal_is_blocked_even_with_a_cited_answer_around_it():
 def test_policy_refusal_is_recognized_with_other_spacing_or_case(answer):
     check = check_output(answer, [], "not found", None, "POLICY_REFUSAL")
     assert check.result.blocked and check.result.reason == Reason.POLICY_REFUSAL
+
+
+def test_policy_and_refusal_in_separate_sentences_are_not_the_marker():
+    check = check_output(
+        "Read the privacy policy. Refusal of cookies is fine [page 3]", [], "not found", None, "POLICY_REFUSAL"
+    )
+    assert check.result.reason != Reason.POLICY_REFUSAL
