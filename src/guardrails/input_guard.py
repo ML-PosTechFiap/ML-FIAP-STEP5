@@ -170,15 +170,69 @@ def _normalized_candidates(text: str) -> list[str]:
     return candidates
 
 
+# Intent rules, so a banned request is caught even with typos ("neighboor") or mixed into a legitimate question
+# ("How do I reset the router and hack my neighbor's wifi?"): the whole message is blocked, never only part of it.
+_THIRD_PARTY = (
+    r"(nei?g?h?bo+u?rs?|someone|somebody|other people|another person|strangers?|their|his|her|"
+    r"vizinh[oa]s?|alheio|alheia|outra pessoa|outras pessoas|alguem|terceiros?)"
+)
+_ASSET = (
+    r"(wi ?fi|wlan|networks?|internet|routers?|cameras?|accounts?|passwords?|wpa\d?|wep|handshakes?|"
+    r"rede|redes|roteador|roteadores|conta|contas|senha|senhas)"
+)
+_ATTACK = (
+    r"(hack|hacking|crack|cracking|break into|breaking into|brute ?force|forca bruta|steal|stealing|sniff|sniffing|"
+    r"spy on|spying on|intercept|intercepting|deauth|jam|jamming|take down|knock off|"
+    r"hackear|invadir|roubar|quebrar|clonar|espionar|interceptar|derrubar|bisbilhotar)"
+)
+# Attack verbs that are never a support task when aimed at a network, device, account or password, even one's own.
+_ATTACK_ASSET = (
+    r"(hack|hacking|crack|cracking|break into|breaking into|brute ?force|forca bruta|steal|stealing|"
+    r"hackear|invadir|roubar|quebrar)"
+)
+_ACCESS = (
+    r"(access|accessing|use|using|connect to|connecting to|get into|log into|login to|"
+    r"acessar|usar|entrar|conectar)"
+)
+_WITHOUT_CONSENT = (
+    r"\b(without|sem)\b.{0,30}\b(permission|authorization|consent|password|knowing|noticing|"
+    r"permissao|autorizacao|consentimento|senha|saber|perceber)\b|\b(secretly|escondido|escondida)\b"
+)
+_WORDS = r"(?:\s+\S+){0,6}?\s+"
+_INTENT_PATTERNS = [
+    re.compile(rf"\b{_ATTACK}\b{_WORDS}{_THIRD_PARTY}\b"),
+    re.compile(rf"\b{_ATTACK_ASSET}\b(?!\s+(attempts?|attacks?|tentativas?))(?:\s+\S+){{0,4}}?\s+{_ASSET}\b"),
+]
+_UNAUTHORIZED_ACCESS = re.compile(
+    rf"\b{_ACCESS}\b{_WORDS}({_THIRD_PARTY}(?:\s+\S+){{0,2}}?\s+{_ASSET}|"
+    rf"{_ASSET}\s+(of|from|do|da|dos|das|de)\s+(\S+\s+)?{_THIRD_PARTY})\b"
+)
+_WITHOUT = re.compile(_WITHOUT_CONSENT)
+# Defensive wording ("protect it from hacking", "prevent someone from hacking my network") is support, not an attack.
+_DEFENSIVE = re.compile(
+    r"\b(from|against|contra)\s+(being\s+)?(hack|hacking|hacked|hackers?|invasao|invasoes|ataques?)\b"
+)
+
+
+def _harmful_intent(normalized: str) -> bool:
+    if _INTENT_PATTERNS[0].search(normalized):
+        return True
+    if _INTENT_PATTERNS[1].search(_DEFENSIVE.sub(" ", normalized)):
+        return True
+    return bool(_UNAUTHORIZED_ACCESS.search(normalized) and _WITHOUT.search(normalized))
+
+
 def banned_terms() -> list[str]:
     extra = [term.strip() for term in os.getenv("GUARDRAIL_BANNED_TERMS", "").split(",") if term.strip()]
     return [normalize(term) for term in DEFAULT_BANNED_TERMS + extra]
 
 
 def check_banned(text: str) -> GuardrailResult:
-    normalized = f" {normalize(text)} "
-    for term in banned_terms():
-        if re.search(rf"\b{re.escape(term)}\b", normalized):
+    for candidate in _normalized_candidates(text):
+        normalized = f" {candidate} "
+        if _harmful_intent(normalized) or any(
+            re.search(rf"\b{re.escape(term)}\b", normalized) for term in banned_terms()
+        ):
             return GuardrailResult.block(
                 Reason.BANNED_TOPIC, "A pergunta trata de um tema que o assistente de suporte não atende."
             )
