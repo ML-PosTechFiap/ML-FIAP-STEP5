@@ -36,7 +36,7 @@ attrs==26.1.0
     # via aiohttp
 blinker==1.9.0
     # via flask
-cachetools==7.3.6
+cachetools==8.0.5
     # via
     #   mlflow-skinny
     #   mlflow-tracing
@@ -75,7 +75,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   typer
 contourpy==1.4.0
     # via matplotlib
-cryptography==50.0.2
+cryptography==51.0.0
     # via
     #   evidently
     #   google-auth
@@ -144,15 +144,15 @@ google-auth==2.63.3
     #   google-genai
 google-genai==3.7.0
     # via langchain-google-genai
-graphene==3.4
+graphene==3.4.3
     # via mlflow
-graphql-core==3.2.14
+graphql-core==3.3.2
     # via
     #   graphene
     #   graphql-relay
 graphql-relay==3.2.0
     # via graphene
-gunicorn==26.2.0 ; sys_platform != 'win32'
+gunicorn==27.0.1 ; sys_platform != 'win32'
     # via mlflow
 h11==0.16.0
     # via
@@ -282,7 +282,7 @@ mlflow-skinny==3.18.0
     # via mlflow
 mlflow-tracing==3.18.0
     # via mlflow
-mpmath==1.3.0
+mpmath==1.4.1
     # via sympy
 msgspec==0.23.0
     # via litestar
@@ -531,7 +531,7 @@ statsmodels==0.15.0
     # via evidently
 sympy==1.14.0
     # via torch
-tenacity==9.1.4
+tenacity==9.2.1
     # via
     #   google-genai
     #   langchain-community
@@ -623,7 +623,7 @@ urllib3==2.8.0
     #   docker
     #   evidently
     #   requests
-uuid-utils==0.20.0
+uuid-utils==1.3.0
     # via
     #   langchain-core
     #   langsmith
