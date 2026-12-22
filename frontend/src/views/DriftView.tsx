@@ -1,7 +1,7 @@
-import { ExternalLink } from "lucide-react";
+import { ChartNoAxesColumn, ExternalLink, FileText, Gauge, Target, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { Badge, Card, Label, PageHeader } from "../components/ui";
+import { Badge, Card, Delta, KpiCard, Label, PageHeader, SectionHeader } from "../components/ui";
 import { api, errorMessage, type DriftPart, type DriftSummary, type ErrorBody } from "../lib/api";
 import { dec } from "../lib/labels";
 import { d, gsap, useGSAP } from "../lib/motion";
@@ -33,10 +33,7 @@ function PartCard({ part }: { part: DriftPart }) {
   return (
     <Card className="p-5">
       <div ref={root}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">{part.title}</h2>
-          <Badge tone={alarm ? "bad" : "ok"}>{alarm ? "Drift detectado" : "Sem drift"}</Badge>
-        </div>
+        <SectionHeader icon={ChartNoAxesColumn} title={part.title} action={<Badge tone={alarm ? "bad" : "ok"}>{alarm ? "Drift detectado" : "Sem drift"}</Badge>} />
         <div className="mt-4 flex flex-wrap items-end gap-x-10 gap-y-3">
           <div>
             <div className="text-3xl font-semibold tracking-tight">
@@ -71,7 +68,7 @@ function PartCard({ part }: { part: DriftPart }) {
           <tbody>
             {part.columns.map((column) => (
               <tr key={column.column} className="border-b border-line last:border-0">
-                <td className="py-2 pr-3 font-mono text-ink-2">{column.column}</td>
+                <td className="py-2 pr-3 font-mono text-xs text-ink-2">{column.column}</td>
                 <td className="w-1/2 py-2 pr-3">
                   <div className="relative h-1.5 rounded-full bg-line">
                     <div
@@ -101,8 +98,9 @@ function ReportLink({ href, children }: { href: string; children: string }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink transition hover:bg-canvas"
+      className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-card transition hover:bg-canvas"
     >
+      <FileText className="size-4 text-accent" aria-hidden />
       {children}
       <ExternalLink className="size-3.5 text-ink-3" aria-hidden />
     </a>
@@ -146,6 +144,44 @@ export function DriftView() {
       {error && <Card className="p-5 text-sm text-warn">{error}</Card>}
       {summary && (
         <>
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCard
+              icon={TriangleAlert}
+              tone={summary.main.dataset_drift ? "bad" : "ok"}
+              label="Colunas com drift (degradado)"
+              value={summary.main.drifted_count}
+              unit={`de ${summary.main.total_columns}`}
+            />
+            <KpiCard
+              icon={Gauge}
+              tone="ok"
+              label="Colunas com drift (controle)"
+              value={summary.control.drifted_count}
+              unit={`de ${summary.control.total_columns}`}
+            />
+            <KpiCard
+              icon={Target}
+              tone="info"
+              label="Acurácia no degradado"
+              value={dec(summary.main.current_scores.accuracy, 3)}
+              delta={
+                <Delta good={summary.main.current_scores.accuracy >= summary.main.reference_scores.accuracy}>
+                  {dec(summary.main.current_scores.accuracy - summary.main.reference_scores.accuracy, 3)}
+                </Delta>
+              }
+            />
+            <KpiCard
+              icon={ChartNoAxesColumn}
+              tone="accent"
+              label="F1 macro no degradado"
+              value={dec(summary.main.current_scores.f1_macro, 3)}
+              delta={
+                <Delta good={summary.main.current_scores.f1_macro >= summary.main.reference_scores.f1_macro}>
+                  {dec(summary.main.current_scores.f1_macro - summary.main.reference_scores.f1_macro, 3)}
+                </Delta>
+              }
+            />
+          </div>
           <Card className="mb-6 p-5">
             <Label>Degradações simuladas na amostra corrente</Label>
             <ul className="mt-2 grid gap-x-8 gap-y-1 text-sm text-ink-2 sm:grid-cols-2">

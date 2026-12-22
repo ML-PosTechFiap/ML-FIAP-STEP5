@@ -32,22 +32,22 @@ export function Inspector({ steps, runKey, onClose }: { steps: StepView[]; runKe
   }, [onClose]);
   return (
     <>
-      <div aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-black/60 xl:hidden" />
+      <div aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-ink/40 backdrop-blur-sm xl:hidden" />
       <aside
         ref={root}
-        className="fixed inset-y-0 right-0 z-40 flex w-80 max-w-[88vw] shrink-0 flex-col overflow-y-auto border-l border-line bg-surface shadow-xl xl:static xl:z-auto xl:shadow-none"
+        className="fixed inset-y-0 right-0 z-40 flex w-80 max-w-[88vw] shrink-0 flex-col overflow-y-auto border-l border-line bg-surface shadow-hover xl:static xl:z-auto xl:shadow-none"
         aria-label="Etapas da resposta"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-3.5">
+        <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-sm font-semibold">Etapas da resposta</h2>
+            <h2 className="text-base font-semibold">Etapas da resposta</h2>
             <p className="mt-0.5 text-xs text-ink-3">O que a API fez com a mensagem selecionada.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar etapas"
-            className="rounded-md p-1 text-ink-3 transition hover:bg-line/60 hover:text-ink"
+            className="grid size-8 place-items-center rounded-full border border-line text-ink-2 transition hover:bg-canvas hover:text-ink"
           >
             <X className="size-4" aria-hidden />
           </button>

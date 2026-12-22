@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { AssistantMessage, Thinking, type Reply } from "../components/AssistantMessage";
 import { Inspector } from "../components/Inspector";
+import { Breadcrumb } from "../components/ui";
 import { api } from "../lib/api";
 import { EXAMPLES, KIND_LABEL, MAX_CHARS, type ExampleKind } from "../lib/labels";
 import { d, gsap, useGSAP } from "../lib/motion";
@@ -17,7 +18,7 @@ let nextId = 1;
 function UserMessage({ text }: { text: string }) {
   return (
     <div className="flex justify-end">
-      <div className="max-w-[78%] rounded-3xl bg-sidebar px-4 py-2.5 text-[15px] leading-6 text-ink">
+      <div className="max-w-[78%] rounded-xl bg-accent-soft px-4 py-2.5 text-[15px] leading-6 text-ink">
         <p className="line-clamp-6 break-words whitespace-pre-wrap">{text.trim() ? text : <span className="text-ink-3">(só espaços)</span>}</p>
         {text.length > 300 && <p className="mt-1 text-xs text-ink-3">{text.length} caracteres</p>}
       </div>
@@ -39,7 +40,7 @@ function Composer({ value, onChange, onSend, busy }: { value: string; onChange: 
   const length = value.trim().length;
   return (
     <form
-      className="rounded-2xl border border-line-strong bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.02)] transition focus-within:border-accent/50"
+      className="rounded-xl border border-line-strong bg-surface shadow-card transition focus-within:border-accent focus-within:shadow-pop"
       onSubmit={(event) => {
         event.preventDefault();
         onSend();
@@ -62,17 +63,17 @@ function Composer({ value, onChange, onSend, busy }: { value: string; onChange: 
           }
         }}
         placeholder="Descreva o problema com o roteador (em inglês, como o manual)"
-        className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 text-ink outline-none placeholder:text-ink-3"
+        className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm leading-6 text-ink outline-none placeholder:text-ink-3"
       />
       <div className="flex items-center justify-between gap-3 px-3 pb-2.5">
-        <span className={`pl-1 font-mono text-[11px] tabular-nums ${length > MAX_CHARS ? "font-medium text-bad" : "text-ink-3"}`}>
+        <span className={`pl-1 text-xs tabular-nums ${length > MAX_CHARS ? "font-medium text-bad" : "text-ink-3"}`}>
           {length}/{MAX_CHARS} · Enter envia, Shift+Enter quebra a linha
         </span>
         <button
           type="submit"
           disabled={busy}
           aria-label="Enviar"
-          className="grid size-8 place-items-center rounded-full bg-accent text-on-accent transition hover:bg-accent-strong disabled:bg-line-strong disabled:text-ink-2"
+          className="grid size-8 place-items-center rounded-full bg-accent text-on-accent transition hover:bg-accent-strong disabled:bg-line disabled:text-ink-3"
         >
           <ArrowUp className="size-4" aria-hidden />
         </button>
@@ -93,7 +94,7 @@ function EmptyState({ composer, onPick }: { composer: ReactNode; onPick: (text: 
   return (
     <div ref={root} className="flex-1 overflow-y-auto px-4">
       <div className="mx-auto w-full max-w-3xl pt-[10vh] pb-10">
-        <h1 className="fade-in text-center text-3xl font-semibold tracking-tight">Como posso ajudar?</h1>
+        <h1 className="fade-in text-center text-[28px] leading-9 font-semibold tracking-tight md:text-[35px] md:leading-[44px]">Como posso ajudar?</h1>
         <p className="fade-in mx-auto mt-2 max-w-xl text-center text-[15px] leading-6 text-ink-2">
           Pergunte sobre o roteador Orbitlink AX3000. As dúvidas técnicas são respondidas só com o manual em PDF, citando a página.
         </p>
@@ -184,16 +185,16 @@ export function CopilotView() {
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
-          <div className="truncate text-sm">
-            <span className="font-medium">Copilot</span>
-            <span className="ml-2 text-ink-3">Manual do roteador Orbitlink AX3000</span>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3 md:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Breadcrumb page="Copilot" />
+            <span className="hidden truncate text-sm text-ink-3 lg:inline">Manual do roteador Orbitlink AX3000</span>
           </div>
           <button
             type="button"
             onClick={() => setShowSteps((value) => !value)}
             aria-pressed={showSteps}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-ink-2 transition hover:bg-line/60"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink transition hover:bg-canvas"
           >
             {showSteps ? <PanelRightClose className="size-4" aria-hidden /> : <PanelRightOpen className="size-4" aria-hidden />}
             Etapas
@@ -234,7 +235,7 @@ export function CopilotView() {
                     type="button"
                     disabled={busy}
                     onClick={() => send(example.text)}
-                    className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink-2 transition hover:border-line-strong hover:text-ink disabled:opacity-50"
+                    className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink-2 transition hover:border-accent hover:bg-accent-soft hover:text-accent disabled:opacity-50"
                   >
                     {example.label}
                   </button>

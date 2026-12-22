@@ -1,6 +1,6 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Cloud, Eye, Route, ShieldCheck, type LucideIcon } from "lucide-react";
 
-import { Card, Label, PageHeader } from "../components/ui";
+import { Card, IconCircle, Label, PageHeader } from "../components/ui";
 
 interface Stage {
   step: string;
@@ -53,6 +53,8 @@ const STAGES: Stage[] = [
   },
 ];
 
+const ICON: Record<string, LucideIcon> = { "Etapa 1": Route, "Etapa 2": ShieldCheck, "Etapa 3": Eye, "Etapa 4": Cloud };
+
 const FLOW = ["Validação", "Guardrails e LGPD", "Triagem", "Busca no manual", "LLM", "Verificação da saída"];
 
 export function ProjectView() {
@@ -67,7 +69,7 @@ export function ProjectView() {
         <ol className="mt-3 flex flex-wrap items-center gap-y-2 text-sm">
           {FLOW.map((item, index) => (
             <li key={item} className="flex items-center">
-              <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-ink">
+              <span className="rounded-full border border-line bg-canvas px-3 py-1 text-ink">
                 <span className="mr-1.5 text-ink-3">{index + 1}</span>
                 {item}
               </span>
@@ -79,11 +81,12 @@ export function ProjectView() {
       <div className="grid gap-6 md:grid-cols-2">
         {STAGES.map(({ step, title, weight, points }) => (
           <Card key={step} className="p-5">
-            <div className="flex items-center justify-between text-xs text-ink-3">
-              <span>{step}</span>
-              <span>peso {weight}</span>
+            <div className="flex items-center justify-between gap-3">
+              <IconCircle icon={ICON[step]} />
+              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">peso {weight}</span>
             </div>
-            <h2 className="mt-1 font-semibold">{title}</h2>
+            <div className="mt-4 text-xs text-ink-3">{step}</div>
+            <h2 className="mt-0.5 text-base font-semibold">{title}</h2>
             <ul className="mt-3 space-y-2 text-sm leading-6 text-ink-2">
               {points.map((point) => (
                 <li key={point} className="flex gap-2">
