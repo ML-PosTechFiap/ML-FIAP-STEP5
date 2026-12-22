@@ -18,8 +18,8 @@ router = APIRouter(include_in_schema=False)
 DIST_DIR = ROOT / "frontend" / "dist"
 EVIDENTLY_DIR = ROOT / "artifacts" / "evidently"
 REPORTS = {"degraded": "drift_report.html", "control": "drift_report_control.html"}
-ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
-ASSET_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(js|css)$")  # Vite's hashed file names; no separators, no dots before
+ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2"}
+ASSET_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(js|css|woff2)$")  # Vite's hashed file names; no separators, no dots before
 
 # The page loads only its own files and calls only this API. Inline scripts and other origins are refused.
 # Inline styles set from JavaScript (React and GSAP animations) go through the CSSOM, which CSP allows.
@@ -63,7 +63,7 @@ def demo_page():
 
 @router.get("/demo/assets/{name}")
 def demo_asset(name: str) -> FileResponse:
-    # Only flat, hashed .js/.css names from the build folder: no path from the client reaches other files.
+    # Only flat, hashed .js/.css/.woff2 names from the build folder: no path from the client reaches other files.
     path = DIST_DIR / "assets" / name
     if not ASSET_NAME.fullmatch(name) or not path.is_file():
         raise HTTPException(404)

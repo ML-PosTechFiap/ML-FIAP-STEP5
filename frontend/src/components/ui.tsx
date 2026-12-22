@@ -1,4 +1,4 @@
-import { Circle, CircleCheck, CircleMinus, CircleX, House, LoaderCircle, TrendingDown, TrendingUp, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Circle, CircleCheck, CircleMinus, CircleX, House, LoaderCircle, Minus, TrendingDown, TrendingUp, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 
 import type { Tone } from "../lib/labels";
@@ -85,13 +85,13 @@ export function IconCircle({ icon: Icon, tone = "accent" }: { icon: LucideIcon; 
   );
 }
 
-/** Variation chip such as "↗ 5%": green when `good`, red otherwise. */
-export function Delta({ good, children }: { good: boolean; children: ReactNode }) {
-  const Arrow = good ? TrendingUp : TrendingDown;
+/** Variation chip such as "↗ 5%": green when `good`, red when false, neutral when null. */
+export function Delta({ good, children }: { good: boolean | null; children: ReactNode }) {
+  const Arrow = good === false ? TrendingDown : good ? TrendingUp : Minus;
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium ${
-        good ? "border-ok/30 bg-ok-soft text-ok" : "border-bad/30 bg-bad-soft text-bad"
+        good === null ? "border-line bg-canvas text-ink-2" : good ? "border-ok/30 bg-ok-soft text-ok" : "border-bad/30 bg-bad-soft text-bad"
       }`}
     >
       <Arrow className="size-3" aria-hidden />

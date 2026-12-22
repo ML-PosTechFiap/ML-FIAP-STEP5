@@ -19,8 +19,8 @@ function UserMessage({ text }: { text: string }) {
   return (
     <div className="flex justify-end">
       <div className="max-w-[78%] rounded-xl bg-accent-soft px-4 py-2.5 text-[15px] leading-6 text-ink">
-        <p className="line-clamp-6 break-words whitespace-pre-wrap">{text.trim() ? text : <span className="text-ink-3">(só espaços)</span>}</p>
-        {text.length > 300 && <p className="mt-1 text-xs text-ink-3">{text.length} caracteres</p>}
+        <p className="line-clamp-6 break-words whitespace-pre-wrap">{text.trim() ? text : <span className="text-ink-2">(só espaços)</span>}</p>
+        {text.length > 300 && <p className="mt-1 text-xs text-ink-2">{text.length} caracteres</p>}
       </div>
     </div>
   );

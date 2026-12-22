@@ -152,7 +152,7 @@ npm run typecheck && npm test               # TypeScript e testes (Vitest)
 
 A imagem Docker compila o front sozinha (estágio `frontend`, Node 24) e leva só o build estático. Sem o build, `/demo` explica como gerá-lo; a API continua igual.
 
-**Segurança:** a página tem Content-Security-Policy estrita (só os próprios arquivos e a própria API, sem script inline), só serve os arquivos `.js` e `.css` do build com nomes fixos, e escreve tudo o que vem da API como texto, nunca como HTML. As animações respeitam a opção do sistema de reduzir movimento. O link do MLflow aponta para `http://localhost:5050`, a porta do compose.
+**Segurança:** a página tem Content-Security-Policy estrita (só os próprios arquivos e a própria API, sem script inline), só serve os arquivos `.js`, `.css` e `.woff2` (fonte Inter) do build com nomes fixos, e escreve tudo o que vem da API como texto, nunca como HTML. As animações respeitam a opção do sistema de reduzir movimento. O link do MLflow aponta para `http://localhost:5050`, a porta do compose.
 
 ## /chat — RAG sobre o manual com guardrails
 

@@ -16,6 +16,7 @@ def dist_dir(tmp_path, monkeypatch):
     )
     (tmp_path / "assets" / "index-abc123.js").write_text("console.log(1)", encoding="utf-8")
     (tmp_path / "assets" / "index-abc123.css").write_text("body{}", encoding="utf-8")
+    (tmp_path / "assets" / "inter-latin-wght-normal-B-_oQOMI.woff2").write_bytes(b"wOF2")
     (tmp_path / "secret.txt").write_text("no", encoding="utf-8")
     monkeypatch.setattr(demo, "DIST_DIR", tmp_path)
     return tmp_path
@@ -53,7 +54,8 @@ def test_demo_page_explains_how_to_build_when_missing(client, tmp_path, monkeypa
     assert "npm run build" in response.text
 
 
-@pytest.mark.parametrize(("name", "kind"), [("index-abc123.js", "text/javascript"), ("index-abc123.css", "text/css")])
+@pytest.mark.parametrize(("name", "kind"), [("index-abc123.js", "text/javascript"), ("index-abc123.css", "text/css"), ("inter-latin-wght-normal-B-_oQOMI.woff2", "font/woff2")]
+)
 def test_hashed_assets_are_served_with_long_cache(client, dist_dir, name, kind):
     response = client.get(f"/demo/assets/{name}")
     assert response.status_code == 200
@@ -62,9 +64,9 @@ def test_hashed_assets_are_served_with_long_cache(client, dist_dir, name, kind):
 
 
 @pytest.mark.parametrize(
-    "name", ["..%2Fsecret.txt", "..%2Findex.html", "secret.txt", "missing-1.js", "a.b.js", "%2Fetc%2Fpasswd", "x.html"]
+    "name", ["..%2Fsecret.txt", "..%2Findex.html", "secret.txt", "missing-1.js", "a.b.js", "%2Fetc%2Fpasswd", "x.html", "a.b.woff2", "missing-1.woff2"]
 )
-def test_only_flat_js_and_css_assets_are_served(client, dist_dir, name):
+def test_only_flat_js_css_and_woff2_assets_are_served(client, dist_dir, name):
     assert client.get(f"/demo/assets/{name}").status_code == 404
 
 

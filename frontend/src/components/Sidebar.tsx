@@ -17,7 +17,7 @@ export interface ApiState {
   down: boolean;
 }
 
-function Status({ state, children }: { state: "ok" | "warn" | "bad" | "wait"; children: string }) {
+function Status({ state, children }: { state: StatusState; children: string }) {
   const color = { ok: "bg-ok", warn: "bg-warn", bad: "bg-bad", wait: "bg-line-strong" }[state];
   return (
     <div className="flex items-center gap-2 text-ink-2">
@@ -27,10 +27,22 @@ function Status({ state, children }: { state: "ok" | "warn" | "bad" | "wait"; ch
   );
 }
 
+type StatusState = "ok" | "warn" | "bad" | "wait";
+
+/** One place for the overall API state, used by the sidebar card and the top bar chip. */
+function overall({ health, down }: ApiState): { state: StatusState; label: string } {
+  if (down) return { state: "bad", label: "API fora do ar" };
+  if (!health) return { state: "wait", label: "Conectando à API…" };
+  if (health.model_loaded && health.rag_ready) return { state: "ok", label: "API online" };
+  return { state: "warn", label: "API parcial" };
+}
+
+const MLFLOW_URL = "http://localhost:5050";
+
 function ApiStatus({ api }: { api: ApiState }) {
-  const { health, down } = api;
-  if (down) return <Status state="bad">API fora do ar</Status>;
-  if (!health) return <Status state="wait">Conectando à API…</Status>;
+  const { health } = api;
+  const base = overall(api);
+  if (!health) return <Status state={base.state}>{base.label}</Status>;
   return (
     <>
       <Status state={health.model_loaded ? "ok" : "bad"}>
@@ -103,7 +115,7 @@ export function Sidebar({ tab, onTab, onNewChat, api }: NavProps & { api: ApiSta
             <BookOpen className="size-3.5" aria-hidden /> Swagger
           </a>
           <a
-            href="http://localhost:5050"
+            href={MLFLOW_URL}
             target="_blank"
             rel="noopener noreferrer"
             title="MLflow UI do docker compose (porta 5050)"
@@ -132,18 +144,24 @@ function RoundLink({ href, label, children }: { href: string; label: string; chi
   );
 }
 
-/** Desktop top bar: section search (⌘K / Ctrl+K), round shortcut buttons and the API status chip. */
+const IS_MAC = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
+
+/** Desktop top bar: section search (combobox, ⌘K / Ctrl+K), round shortcut buttons and the API status chip. */
 export function Topbar({ onTab, onNewChat, api }: NavProps & { api: ApiState }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const matches = TABS.filter(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()));
+  const current = Math.min(active, Math.max(matches.length - 1, 0));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         input.current?.focus();
+        setOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -153,52 +171,92 @@ export function Topbar({ onTab, onNewChat, api }: NavProps & { api: ApiState }) 
   const go = (id: Tab) => {
     onTab(id);
     setQuery("");
+    setActive(0);
     setOpen(false);
     input.current?.blur();
   };
 
-  const { health, down } = api;
-  const state = down ? "bad" : !health ? "wait" : health.model_loaded && health.rag_ready ? "ok" : "warn";
-  const chip = { ok: "API online", bad: "API fora do ar", wait: "Conectando…", warn: "API parcial" }[state];
+  const { state, label } = overall(api);
   const dot = { ok: "bg-ok", warn: "bg-warn", bad: "bg-bad", wait: "bg-line-strong" }[state];
 
   return (
     <header className="hidden h-[72px] shrink-0 items-center justify-between gap-4 border-b border-line bg-sidebar px-6 md:flex">
-      <div className="relative w-full max-w-sm">
+      <div
+        ref={box}
+        className="relative w-full max-w-sm"
+        onBlur={(event) => {
+          if (!box.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+        }}
+      >
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
         <input
           ref={input}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls="section-search-list"
+          aria-autocomplete="list"
+          aria-activedescendant={open && matches.length ? `section-option-${matches[current].id}` : undefined}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+            setOpen(true);
+          }}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 120)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && matches[0]) go(matches[0].id);
-            if (event.key === "Escape") event.currentTarget.blur();
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setOpen(true);
+              setActive((current + 1) % Math.max(matches.length, 1));
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setOpen(true);
+              setActive((current - 1 + matches.length) % Math.max(matches.length, 1));
+            } else if (event.key === "Enter" && open && matches[current]) {
+              event.preventDefault();
+              go(matches[current].id);
+            } else if (event.key === "Escape") {
+              setOpen(false);
+              event.currentTarget.blur();
+            }
           }}
           placeholder="Ir para uma seção…"
           aria-label="Buscar seção"
-          className="h-10 w-full rounded-lg border border-line bg-surface pr-14 pl-9 text-sm outline-none placeholder:text-ink-3 focus:border-accent"
+          className="h-10 w-full rounded-lg border border-line bg-surface pr-16 pl-9 text-sm outline-none placeholder:text-ink-3 focus:border-accent"
         />
-        <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-line bg-canvas px-1.5 py-0.5 text-xs text-ink-3">⌘ K</kbd>
-        {open && (
-          <ul className="absolute z-20 mt-2 w-full overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-hover">
-            {matches.length === 0 && <li className="px-3 py-2 text-sm text-ink-3">Nada encontrado</li>}
-            {matches.map(({ id, label, icon: Icon }) => (
-              <li key={id}>
-                <button
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => go(id)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-ink-2 hover:bg-canvas hover:text-ink"
-                >
-                  <Icon className="size-4" aria-hidden />
-                  {label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-line bg-canvas px-1.5 py-0.5 text-xs text-ink-3">
+          {IS_MAC ? "⌘ K" : "Ctrl K"}
+        </kbd>
+        <ul
+          id="section-search-list"
+          role="listbox"
+          aria-label="Seções"
+          hidden={!open}
+          className="absolute z-20 mt-2 w-full overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-hover"
+        >
+          {matches.length === 0 && (
+            <li role="presentation" className="px-3 py-2 text-sm text-ink-3">
+              Nada encontrado
+            </li>
+          )}
+          {matches.map(({ id, label: name, icon: Icon }, index) => (
+            <li
+              key={id}
+              id={`section-option-${id}`}
+              role="option"
+              aria-selected={index === current}
+              onMouseEnter={() => setActive(index)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => go(id)}
+              className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${
+                index === current ? "bg-accent-soft text-accent" : "text-ink-2"
+              }`}
+            >
+              <Icon className="size-4" aria-hidden />
+              {name}
+            </li>
+          ))}
+        </ul>
       </div>
       <div className="flex items-center gap-2">
         <button
@@ -213,12 +271,12 @@ export function Topbar({ onTab, onNewChat, api }: NavProps & { api: ApiState }) 
         <RoundLink href="/docs" label="Swagger">
           <BookOpen className="size-[18px]" aria-hidden />
         </RoundLink>
-        <RoundLink href="http://localhost:5050" label="MLflow">
+        <RoundLink href={MLFLOW_URL} label="MLflow">
           <ExternalLink className="size-[18px]" aria-hidden />
         </RoundLink>
         <span className="ml-2 inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm text-ink-2">
           <span className={`size-2 rounded-full ${dot}`} />
-          {chip}
+          {label}
         </span>
       </div>
     </header>

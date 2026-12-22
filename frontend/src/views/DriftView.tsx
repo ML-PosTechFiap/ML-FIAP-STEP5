@@ -14,6 +14,10 @@ const DEGRADATION_LABEL: Record<string, string> = {
   noise: "35% com ruído (erros de digitação, caixa, lixo)",
 };
 
+// Variation helpers: neutral at 0 (rounded to 3 digits), explicit "+" on gains.
+const trend = (change: number) => (Math.abs(change) < 0.0005 ? null : change > 0);
+const signed = (change: number) => (change > 0.0005 ? "+" : "") + dec(change, 3);
+
 const MAX_LOG = Math.log10(1 + 250);
 // Drift strength on a log scale, so p=0.05 and p=1e-224 both fit on one bar.
 const strength = (p: number) => Math.min(1, Math.log10(1 + -Math.log10(Math.max(p, 1e-300))) / MAX_LOG);
@@ -154,7 +158,7 @@ export function DriftView() {
             />
             <KpiCard
               icon={Gauge}
-              tone="ok"
+              tone={summary.control.dataset_drift ? "bad" : "ok"}
               label="Colunas com drift (controle)"
               value={summary.control.drifted_count}
               unit={`de ${summary.control.total_columns}`}
@@ -165,8 +169,8 @@ export function DriftView() {
               label="Acurácia no degradado"
               value={dec(summary.main.current_scores.accuracy, 3)}
               delta={
-                <Delta good={summary.main.current_scores.accuracy >= summary.main.reference_scores.accuracy}>
-                  {dec(summary.main.current_scores.accuracy - summary.main.reference_scores.accuracy, 3)}
+                <Delta good={trend(summary.main.current_scores.accuracy - summary.main.reference_scores.accuracy)}>
+                  {signed(summary.main.current_scores.accuracy - summary.main.reference_scores.accuracy)}
                 </Delta>
               }
             />
@@ -176,8 +180,8 @@ export function DriftView() {
               label="F1 macro no degradado"
               value={dec(summary.main.current_scores.f1_macro, 3)}
               delta={
-                <Delta good={summary.main.current_scores.f1_macro >= summary.main.reference_scores.f1_macro}>
-                  {dec(summary.main.current_scores.f1_macro - summary.main.reference_scores.f1_macro, 3)}
+                <Delta good={trend(summary.main.current_scores.f1_macro - summary.main.reference_scores.f1_macro)}>
+                  {signed(summary.main.current_scores.f1_macro - summary.main.reference_scores.f1_macro)}
                 </Delta>
               }
             />

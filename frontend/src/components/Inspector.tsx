@@ -32,7 +32,7 @@ export function Inspector({ steps, runKey, onClose }: { steps: StepView[]; runKe
   }, [onClose]);
   return (
     <>
-      <div aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-ink/40 backdrop-blur-sm xl:hidden" />
+      <div aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-overlay backdrop-blur-sm xl:hidden" />
       <aside
         ref={root}
         className="fixed inset-y-0 right-0 z-40 flex w-80 max-w-[88vw] shrink-0 flex-col overflow-y-auto border-l border-line bg-surface shadow-hover xl:static xl:z-auto xl:shadow-none"

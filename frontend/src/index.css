@@ -25,6 +25,7 @@
   --color-bad-soft: #fdeceb;
   --color-info: #175cd3;
   --color-info-soft: #e8f0fd;
+  --color-overlay: rgb(0 0 0 / 0.5);
   --radius-lg: 0.5rem;
   --radius-xl: 0.75rem;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
@@ -54,6 +55,7 @@
     --color-bad-soft: #2b1214;
     --color-info: #7aa9fe;
     --color-info-soft: #0f1b2d;
+    --color-overlay: rgb(0 0 0 / 0.65);
     --shadow-pop: 0 6px 18px rgb(167 139 250 / 0.22);
     --shadow-hover: 0 14px 34px rgb(0 0 0 / 0.4);
   }
