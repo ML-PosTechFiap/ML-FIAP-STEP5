@@ -54,7 +54,13 @@ def test_demo_page_explains_how_to_build_when_missing(client, tmp_path, monkeypa
     assert "npm run build" in response.text
 
 
-@pytest.mark.parametrize(("name", "kind"), [("index-abc123.js", "text/javascript"), ("index-abc123.css", "text/css"), ("inter-latin-wght-normal-B-_oQOMI.woff2", "font/woff2")]
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("index-abc123.js", "text/javascript"),
+        ("index-abc123.css", "text/css"),
+        ("inter-latin-wght-normal-B-_oQOMI.woff2", "font/woff2"),
+    ],
 )
 def test_hashed_assets_are_served_with_long_cache(client, dist_dir, name, kind):
     response = client.get(f"/demo/assets/{name}")
@@ -64,7 +70,18 @@ def test_hashed_assets_are_served_with_long_cache(client, dist_dir, name, kind):
 
 
 @pytest.mark.parametrize(
-    "name", ["..%2Fsecret.txt", "..%2Findex.html", "secret.txt", "missing-1.js", "a.b.js", "%2Fetc%2Fpasswd", "x.html", "a.b.woff2", "missing-1.woff2"]
+    "name",
+    [
+        "..%2Fsecret.txt",
+        "..%2Findex.html",
+        "secret.txt",
+        "missing-1.js",
+        "a.b.js",
+        "%2Fetc%2Fpasswd",
+        "x.html",
+        "a.b.woff2",
+        "missing-1.woff2",
+    ],
 )
 def test_only_flat_js_css_and_woff2_assets_are_served(client, dist_dir, name):
     assert client.get(f"/demo/assets/{name}").status_code == 404
