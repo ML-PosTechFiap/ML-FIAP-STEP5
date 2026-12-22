@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { MobileHeader, Sidebar, type ApiState, type Tab } from "./components/Sidebar";
+import { MobileHeader, Sidebar, Topbar, type ApiState, type Tab } from "./components/Sidebar";
 import { api, type Health } from "./lib/api";
 import { d, gsap, useGSAP } from "./lib/motion";
 import { CopilotView } from "./views/CopilotView";
@@ -11,7 +11,7 @@ import { TriageView } from "./views/TriageView";
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-5xl px-6 py-8">{children}</div>
+      <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">{children}</div>
     </div>
   );
 }
@@ -46,6 +46,7 @@ export default function App() {
       <Sidebar tab={tab} onTab={setTab} onNewChat={newChat} api={apiState} />
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileHeader tab={tab} onTab={setTab} onNewChat={newChat} />
+        <Topbar tab={tab} onTab={setTab} onNewChat={newChat} api={apiState} />
         <main ref={view} className="min-h-0 flex-1">
           {/* The chat stays mounted, so switching sections keeps the conversation. */}
           <div hidden={tab !== "copilot"} className="h-full">

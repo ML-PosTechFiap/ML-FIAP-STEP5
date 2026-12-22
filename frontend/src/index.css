@@ -1,29 +1,64 @@
 @import "tailwindcss";
 
-/* Dark, technical canvas (near black, neutral grays) with a single amber accent. No gradients, glows or glass. */
+/* Dreams-style theme: Inter, soft white cards on a #F9FAFB canvas, 1px #E5E7EB borders, violet primary.
+   Light by default; the dark scheme overrides the same tokens (prefers-color-scheme). Text pairs keep WCAG AA contrast. */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --color-canvas: #0a0a0b;
-  --color-sidebar: #0e0e10;
-  --color-surface: #131316;
-  --color-line: #222226;
-  --color-line-strong: #35353c;
-  --color-ink: #ededef;
-  --color-ink-2: #a6a6ae;
-  --color-ink-3: #7d7d86;
-  --color-accent: #f5a524;
-  --color-accent-strong: #ffb84d;
-  --color-accent-soft: #2a1f0c;
-  --color-on-accent: #111113;
-  --color-ok: #4cc38a;
-  --color-ok-soft: #0f2219;
-  --color-warn: #f0874f;
-  --color-warn-soft: #2a1810;
-  --color-bad: #f2555a;
-  --color-bad-soft: #2b1214;
-  --color-info: #6ea8fe;
-  --color-info-soft: #0f1b2d;
+  --color-canvas: #f9fafb;
+  --color-sidebar: #ffffff;
+  --color-surface: #ffffff;
+  --color-line: #e5e7eb;
+  --color-line-strong: #d0d5dd;
+  --color-ink: #101828;
+  --color-ink-2: #475467;
+  --color-ink-3: #667085;
+  --color-accent: #6d28d9;
+  --color-accent-strong: #5b21b6;
+  --color-accent-soft: #f1ebfd;
+  --color-on-accent: #ffffff;
+  --color-ok: #067647;
+  --color-ok-soft: #e7f6ed;
+  --color-warn: #b54708;
+  --color-warn-soft: #fef0e1;
+  --color-bad: #b42318;
+  --color-bad-soft: #fdeceb;
+  --color-info: #175cd3;
+  --color-info-soft: #e8f0fd;
+  --color-overlay: rgb(0 0 0 / 0.5);
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-pop: 0 6px 18px rgb(109 40 217 / 0.28);
+  --shadow-hover: 0 14px 34px rgb(109 40 217 / 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-canvas: #0c0b12;
+    --color-sidebar: #121019;
+    --color-surface: #16141f;
+    --color-line: #262333;
+    --color-line-strong: #3a3649;
+    --color-ink: #f2f2f7;
+    --color-ink-2: #b4b2c2;
+    --color-ink-3: #9a98ab;
+    --color-accent: #a78bfa;
+    --color-accent-strong: #c4b5fd;
+    --color-accent-soft: #261d45;
+    --color-on-accent: #17102e;
+    --color-ok: #4cc38a;
+    --color-ok-soft: #0f2219;
+    --color-warn: #f0874f;
+    --color-warn-soft: #2a1810;
+    --color-bad: #f2706f;
+    --color-bad-soft: #2b1214;
+    --color-info: #7aa9fe;
+    --color-info-soft: #0f1b2d;
+    --color-overlay: rgb(0 0 0 / 0.65);
+    --shadow-pop: 0 6px 18px rgb(167 139 250 / 0.22);
+    --shadow-hover: 0 14px 34px rgb(0 0 0 / 0.4);
+  }
 }
 
 @layer base {
@@ -33,7 +68,7 @@
     height: 100%;
   }
   body {
-    @apply bg-canvas text-ink antialiased;
+    @apply bg-canvas font-sans text-sm text-ink antialiased;
   }
   ::selection {
     background: var(--color-accent-soft);
