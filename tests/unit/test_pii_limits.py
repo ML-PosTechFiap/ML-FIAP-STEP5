@@ -42,11 +42,6 @@ def test_cpf_and_cnpj_are_masked_in_every_position(text, label, raw):
     assert f"[{label}]" in result.text and label in result.found
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="REAL LEAK: _CNPJ uses \\b, which is not a boundary between a letter and a digit, so a CNPJ glued to "
-    "text is not masked (CPF is). Not fixed on purpose: this task only adds tests.",
-)
 @pytest.mark.parametrize(
     "text",
     [f"x{CNPJ}", f"{CNPJ}texto", f"CNPJ:{CNPJ}x", f"CNPJ{CNPJ_RAW}"],
@@ -108,7 +103,7 @@ def test_invalid_16_digit_number_is_kept():
 
 @pytest.mark.xfail(
     strict=True,
-    reason="LEAK/INCONSISTENCY: a spaced 16-digit number that fails Luhn is not a card, but its first groups are "
+    reason="INCONSISTENCY: a spaced 16-digit number that fails Luhn is not a card, but its first groups are "
     "then masked as TELEFONE ('[TELEFONE] 1112'). Expected: kept untouched, like the unspaced one.",
 )
 @pytest.mark.parametrize("text", ["4111 1111 1111 1112", "1234 5678 9012 3456"])
