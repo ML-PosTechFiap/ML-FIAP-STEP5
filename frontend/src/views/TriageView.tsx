@@ -42,7 +42,7 @@ export function TriageView() {
     <>
       <PageHeader
         title="Triagem"
-        description="O modelo clássico da etapa 1 (TF-IDF de palavras e regressão logística, registrado no MLflow como champion) classifica o chamado na fila certa. No Copilot, as filas técnicas seguem para o RAG e as demais são encaminhadas sem chamar o LLM."
+        description="O classificador da etapa 1 (o champion registrado no MLflow; veja o modelo e as métricas na tela Qualidade) classifica o chamado na fila certa. No Copilot, as filas técnicas seguem para o RAG e as demais são encaminhadas sem chamar o LLM."
       />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="p-5">

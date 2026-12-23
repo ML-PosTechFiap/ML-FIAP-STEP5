@@ -239,3 +239,76 @@ def drift_report(report: str) -> FileResponse:
     if name is None or not (EVIDENTLY_DIR / name).is_file():
         raise HTTPException(404, "Relatório não encontrado.")
     return FileResponse(EVIDENTLY_DIR / name, media_type="text/html; charset=utf-8", headers=REPORT_HEADERS)
+
+
+CLASSIFIER_NOT_GENERATED = "Relatório do classificador não gerado: rode python -m src.ml.training.train."
+
+
+class _ClassifierRow(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    name: StrictStr
+    f1_macro: float
+    accuracy: float
+    technical_accuracy: float
+
+
+class _ClassifierClass(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    label: StrictStr
+    precision: float
+    recall: float
+    f1: float
+    support: StrictInt
+
+
+class _ClassifierTechnical(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    accuracy: float
+    f1_technical: float
+    f1_non_technical: float
+    confusion_matrix: list[list[StrictInt]]
+
+
+class _ClassifierReport(BaseModel):
+    """What the "Classificador" block reads. Other sections (calibration, routing, near_duplicates) pass through."""
+
+    model_config = ConfigDict(extra="allow")
+    schema_version: StrictStr
+    generated_at: StrictStr
+    champion: _ClassifierRow
+    candidates: list[_ClassifierRow]
+    per_class: list[_ClassifierClass]
+    technical: _ClassifierTechnical
+
+
+def _read_classifier(name: str) -> dict | None:
+    """Same contract as _read_quality, for artifacts/quality/classifier.json and classifier_previous.json."""
+    path = QUALITY_DIR / name
+    if not path.is_file() or path.stat().st_size > QUALITY_MAX_BYTES:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        _ClassifierReport.model_validate(data)
+    except (OSError, ValueError, ValidationError) as error:
+        first = error.errors()[0] if isinstance(error, ValidationError) else None
+        where = ".".join(str(part) for part in first["loc"]) if first else type(error).__name__
+        log.warning("classifier report %s ignored: invalid at %s", name, where)
+        return None
+    return data
+
+
+@router.get("/demo/classifier")
+def classifier_report() -> JSONResponse:
+    """Read-only: the last classifier report and, if present, the one before it. 404 when not generated, 503 when the
+    file does not have the schema the screen needs. Metrics and queue names only: no ticket text."""
+    if not (QUALITY_DIR / "classifier.json").is_file():
+        raise HTTPException(404, CLASSIFIER_NOT_GENERATED, headers=QUALITY_HEADERS)
+    report = _read_classifier("classifier.json")
+    if report is None:
+        raise HTTPException(
+            503, "Relatório do classificador inválido ou incompleto: gere de novo.", headers=QUALITY_HEADERS
+        )
+    return JSONResponse(
+        {"report": _scrub(report), "previous": _scrub(_read_classifier("classifier_previous.json"))},
+        headers=QUALITY_HEADERS,
+    )

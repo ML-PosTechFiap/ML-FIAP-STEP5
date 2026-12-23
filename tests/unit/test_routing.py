@@ -19,7 +19,7 @@ def route(category, alternatives=(), score=0.2):
 
 
 def test_defaults_are_the_calibrated_values():
-    assert TOP2_MIN_PROBABILITY == 0.20 and MANUAL_MATCH_THRESHOLD == 0.55
+    assert TOP2_MIN_PROBABILITY == 0.25 and MANUAL_MATCH_THRESHOLD == 0.55
 
 
 def test_technical_prediction_goes_to_rag_by_classifier():
@@ -121,9 +121,10 @@ def chat_service(index, llm, manual_match=0.55):
 
 
 def test_demo_question_classified_as_customer_service_reaches_rag(manual_index):
-    # Real numbers of the demo question: Customer Service 0.32, Technical Support second with 0.24.
+    # Shape of the demo question: a non-technical queue first, a technical one second above the calibrated threshold
+    # (0.25). With the TF-IDF model it was Customer Service 0.32 and Technical Support 0.24 (threshold was 0.20).
     llm = RecordingChatModel(answers=["Hold the RESET button for 10 seconds [page 10]."])
-    predictor = StubPredictor("Customer Service", 0.32, [("Technical Support", 0.24)])
+    predictor = StubPredictor("Customer Service", 0.32, [("Technical Support", 0.30)])
     outcome = chat_service(manual_index, llm).answer("How do I perform a factory reset on the router?", predictor)
     assert outcome.status == "answered" and outcome.category == "Customer Service"
     assert outcome.routing.reason == "classifier_top2" and len(llm.prompts) == 1
