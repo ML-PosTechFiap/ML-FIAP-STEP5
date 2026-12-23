@@ -107,6 +107,17 @@ def test_markdown_and_write_report(tmp_path):
     assert "## KPIs" in text and "answer_hit" in text and "## Falhas" in text
 
 
+def test_write_report_keeps_the_previous_report(tmp_path):
+    out = tmp_path / "out"
+    first = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    qr.write_report(first, out)
+    assert not (out / "previous.json").exists()
+    second = {**first, "generated_at": "2030-01-01T00:00:00Z"}
+    qr.write_report(second, out)
+    assert json.loads((out / "previous.json").read_text(encoding="utf-8")) == first
+    assert json.loads((out / "report.json").read_text(encoding="utf-8")) == second
+
+
 def _model_is_cached() -> bool:
     try:
         from huggingface_hub import try_to_load_from_cache
