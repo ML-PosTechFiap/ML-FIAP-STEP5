@@ -5,7 +5,8 @@ HTTP status (documented in the README):
   withheld by an output guardrail — the request was valid; `status` and `guardrails` say what happened.
 - 400: the question was blocked by an input guardrail (prompt injection or banned topic): a policy violation by
   the client. The body has the same structure, with guardrails.blocked = true and the reason code.
-- 422: invalid input (empty, blank or over 1000 characters).
+- 422: invalid input (empty, blank or over 1000 characters; `history` with more than 3 turns or a text over 2000
+  characters).
 - 429: more than CHAT_RATE_LIMIT_PER_MINUTE requests from the same IP in 60 s (Retry-After in seconds).
 - 503: RAG not available (no manual/index) or no LLM configured (no API key) for a technical question.
 """
@@ -51,6 +52,7 @@ def _response(outcome: ChatOutcome) -> ChatResponse:
             pii_masked=outcome.pii_masked,
             flags=outcome.flags,
         ),
+        **({"resolved_question": outcome.resolved_question} if outcome.resolved_question is not None else {}),
     )
 
 
@@ -88,6 +90,7 @@ def _observe(http: Request, question: str, outcome: ChatOutcome, elapsed: float,
 @router.post(
     "/chat",
     response_model=ChatResponse,
+    response_model_exclude_unset=True,  # without `history` the body has no `resolved_question`: same as before
     summary="Responde dúvidas técnicas com base no manual em PDF (RAG + guardrails)",
     dependencies=[Depends(limit_chat_requests)],
     responses={
@@ -106,7 +109,7 @@ def chat(
     metrics = http.app.state.metrics
     started = time.perf_counter()
     try:
-        outcome = service.answer(request.question, predictor)
+        outcome = service.answer(request.question, predictor, request.history)
     except LLMUnavailableError as error:
         metrics.observe_failure("unavailable", time.perf_counter() - started)
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
@@ -117,5 +120,5 @@ def chat(
     _observe(http, request.question, outcome, elapsed, service.llm_name)
     body = _response(outcome)
     if outcome.blocked and outcome.status == "blocked" and outcome.reason and outcome.reason.value.startswith("INPUT"):
-        return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content=body.model_dump())
+        return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content=body.model_dump(exclude_unset=True))
     return body
