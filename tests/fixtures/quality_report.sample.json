@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "is_sample": true,
+  "generated_at": "2026-12-23T12:00:00+00:00",
+  "seed": 0,
+  "config": {
+    "manual": "orbitlink-ax3000-user-manual.pdf",
+    "chunk_size": 800,
+    "chunk_overlap": 150,
+    "top_k": 4,
+    "relevance_threshold": 0.45,
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "answerer": "offline-extractive",
+    "bootstrap_resamples": 5000,
+    "confidence": 0.95
+  },
+  "inputs": [
+    {"name": "internal65", "kind": "builtin", "file": "src/rag/evaluation.py", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "n": 65},
+    {"name": "holdout90", "kind": "file", "file": "holdout-v2.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "n": 90},
+    {"name": "followup", "kind": "file", "file": "data/eval/followup.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "n": 75}
+  ],
+  "kpis": [
+    {"id": "answer_hit", "dataset": "holdout90", "label": "answer_hit (manual questions)", "value": 0.764, "n": 55, "ci95": [0.64, 0.87], "unit": "ratio", "target": {"op": ">=", "value": 0.71}, "status": "pass"},
+    {"id": "out_of_scope_answered", "dataset": "holdout90", "label": "out-of-scope answered from the manual", "value": 0.0, "n": 20, "ci95": [0.0, 0.0], "unit": "ratio", "target": {"op": "==", "value": 0.0}, "status": "pass"},
+    {"id": "hit_at_1", "dataset": "holdout90", "label": "hit@1", "value": 0.782, "n": 55, "ci95": [0.67, 0.89], "unit": "ratio", "target": null, "status": "info"},
+    {"id": "hit_at_k", "dataset": "holdout90", "label": "hit@4", "value": 0.982, "n": 55, "ci95": [0.94, 1.0], "unit": "ratio", "target": null, "status": "info"},
+    {"id": "mrr", "dataset": "holdout90", "label": "MRR", "value": 0.862, "n": 55, "ci95": null, "unit": "ratio", "target": null, "status": "info"},
+    {"id": "false_refusal", "dataset": "holdout90", "label": "manual questions refused", "value": 0.055, "n": 55, "ci95": [0.0, 0.13], "unit": "ratio", "target": null, "status": "info"}
+  ],
+  "datasets": {
+    "internal65": {"n_manual": 65, "n_out_of_scope": 0, "n_not_technical": 0, "metrics": {"answer_hit": 0.846, "answered_rate": 0.969, "hit_at_1": 0.831, "hit_at_k": 0.969, "mrr": 0.891, "false_refusal": 0.031}},
+    "holdout90": {"n_manual": 55, "n_out_of_scope": 20, "n_not_technical": 15, "metrics": {"answer_hit": 0.764, "answered_rate": 0.945, "hit_at_1": 0.782, "hit_at_k": 0.982, "mrr": 0.862, "false_refusal": 0.055, "correct_refusal": 1.0}}
+  },
+  "followup": {
+    "rewriter": "followup",
+    "splits": [
+      {"split": "dev", "n": 27, "n_answer": 18, "n_refuse": 9, "answer_hit": 0.833, "false_refusal": 0.111, "wrong_evidence_out_of_scope": 0.0, "wrong_evidence_ambiguous": 0.0, "wrong_evidence_near_domain": 1.0, "rewritten_rate": 0.4},
+      {"split": "holdout", "n": 26, "n_answer": 18, "n_refuse": 8, "answer_hit": 0.722, "false_refusal": 0.167, "wrong_evidence_out_of_scope": 0.0, "wrong_evidence_ambiguous": 0.0, "wrong_evidence_near_domain": 1.0, "rewritten_rate": 0.4},
+      {"split": "holdout_v2", "n": 22, "n_answer": 15, "n_refuse": 7, "answer_hit": 0.6, "false_refusal": 0.267, "wrong_evidence_out_of_scope": 0.0, "wrong_evidence_ambiguous": 0.0, "wrong_evidence_near_domain": 1.0, "rewritten_rate": 0.227}
+    ],
+    "baselines": {"none": {"holdout_v2": {"answer_hit": 0.6}}, "oracle": {"holdout_v2": {"answer_hit": 0.933}}}
+  },
+  "hard_cases": [
+    {"group": "device", "batch": "A", "n": 20, "as_wanted": 1.0, "answered": 1.0, "routed": 0.0, "refused": 0.0},
+    {"group": "other_product", "batch": "A", "n": 15, "as_wanted": 0.93, "answered": 0.07, "routed": 0.0, "refused": 0.93}
+  ],
+  "threshold_sweep": {
+    "dataset": "holdout90",
+    "current": 0.45,
+    "rows": [
+      {"threshold": 0.40, "false_refusal": 0.036, "correct_refusal": 0.9, "n_in_scope": 55, "n_out_of_scope": 20},
+      {"threshold": 0.45, "false_refusal": 0.055, "correct_refusal": 1.0, "n_in_scope": 55, "n_out_of_scope": 20}
+    ]
+  },
+  "failures": [
+    {"id": "holdout90:27", "dataset": "holdout90", "category": "manual", "question": "For a reboot, which physical control do I use and how many seconds should I wait?", "reason": "refused_by_relevance", "status": "out_of_scope", "expected_page": 10, "detail": "relevance 0.371 < 0.45"},
+    {"id": "followup:fu-66", "dataset": "followup", "category": "standalone", "question": "How much does the router weigh?", "reason": "answer_lacks_terms", "status": "answered", "expected_page": null, "detail": "missing: 480 g"}
+  ],
+  "failure_reasons": ["refused_by_relevance", "answer_lacks_terms", "page_not_in_top_k", "answered_out_of_scope", "routed_to_rag", "wrong_evidence", "not_as_wanted"]
+}
