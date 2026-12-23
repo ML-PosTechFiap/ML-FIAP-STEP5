@@ -12,11 +12,14 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from src.config import ROOT
+from src.guardrails.pii import mask_pii
 
 router = APIRouter(include_in_schema=False)
 
 DIST_DIR = ROOT / "frontend" / "dist"
 EVIDENTLY_DIR = ROOT / "artifacts" / "evidently"
+QUALITY_DIR = ROOT / "artifacts" / "quality"
+QUALITY_MAX_BYTES = 2_000_000
 REPORTS = {"degraded": "drift_report.html", "control": "drift_report_control.html"}
 ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2"}
 ASSET_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(js|css|woff2)$")  # Vite's hashed file names; no separators, no dots before
@@ -39,6 +42,7 @@ REPORT_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
+QUALITY_NOT_GENERATED = "Relatório de qualidade não gerado: rode python -m src.rag.quality_report."
 NOT_GENERATED = "Relatório de drift não gerado: rode scripts/generate_drift_report.py."
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>Front não compilado</title>
 <body style="font-family:system-ui;background:#05070d;color:#e6ebf5;padding:40px">
@@ -108,6 +112,42 @@ def _summary(summary: dict) -> dict:
         "control": part("control"),
         "reports": {key: (EVIDENTLY_DIR / name).is_file() for key, name in REPORTS.items()},
     }
+
+
+def _scrub(value):
+    """Free text goes out masked (e-mail, CPF, phone...), even if a report was written by hand."""
+    if isinstance(value, str):
+        return mask_pii(value).text
+    if isinstance(value, list):
+        return [_scrub(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _scrub(item) for key, item in value.items()}
+    return value
+
+
+def _read_quality(name: str) -> dict | None:
+    # Fixed file names inside artifacts/quality: nothing from the client reaches the path.
+    path = QUALITY_DIR / name
+    if not path.is_file() or path.stat().st_size > QUALITY_MAX_BYTES:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(data, dict) and isinstance(data.get("kpis"), list) and isinstance(data.get("failures"), list)
+    return data if ok else None
+
+
+@router.get("/demo/quality")
+def quality_report() -> dict:
+    """Read-only: the last quality report (artifacts/quality/report.json) and, if present, the one before it
+    (previous.json), for the delta. No model, no LLM and no file outside that folder is touched."""
+    if not (QUALITY_DIR / "report.json").is_file():
+        raise HTTPException(404, QUALITY_NOT_GENERATED)
+    report = _read_quality("report.json")
+    if report is None:
+        raise HTTPException(503, f"Relatório de qualidade inválido. {QUALITY_NOT_GENERATED}")
+    return {"report": _scrub(report), "previous": _scrub(_read_quality("previous.json"))}
 
 
 @router.get("/demo/drift/{report}")

@@ -2,6 +2,8 @@
 
 import json
 import re
+import time
+from pathlib import Path
 
 import pytest
 
@@ -142,3 +144,60 @@ def test_malformed_drift_summary_returns_503_with_hint(client, tmp_path, monkeyp
     response = client.get("/demo/drift/summary")
     assert response.status_code == 503
     assert "generate_drift_report" in response.json()["detail"]
+
+
+# --- /demo/quality: read-only view of artifacts/quality -------------------------------------------------------------
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "quality_report.sample.json"
+
+
+@pytest.fixture
+def quality_dir(tmp_path, monkeypatch):
+    folder = tmp_path / "quality"
+    folder.mkdir()
+    (tmp_path / "outside.json").write_text('{"kpis": [], "failures": []}', encoding="utf-8")
+    monkeypatch.setattr(demo, "QUALITY_DIR", folder)
+    return folder
+
+
+def test_quality_missing_report_is_404_with_clear_message(client, quality_dir):
+    response = client.get("/demo/quality")
+    assert response.status_code == 404
+    assert "quality_report" in response.json()["detail"]
+
+
+def test_quality_serves_report_fast_without_personal_data(client, quality_dir):
+    report = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    report["failures"][0]["question"] = "Meu e-mail é ana@example.com, CPF 123.456.789-09, tel (11) 91234-5678"
+    (quality_dir / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    started = time.perf_counter()
+    response = client.get("/demo/quality")
+    elapsed = time.perf_counter() - started
+    assert response.status_code == 200
+    assert elapsed < 0.1
+    body = response.json()
+    assert body["previous"] is None
+    assert [kpi["id"] for kpi in body["report"]["kpis"]] == [kpi["id"] for kpi in report["kpis"]]
+    text = response.text
+    assert "ana@example.com" not in text and "123.456.789-09" not in text and "91234-5678" not in text
+    assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", text)
+
+
+def test_quality_includes_previous_when_present(client, quality_dir):
+    (quality_dir / "report.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    (quality_dir / "previous.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    body = client.get("/demo/quality").json()
+    assert body["previous"]["schema_version"] == body["report"]["schema_version"]
+
+
+def test_quality_invalid_json_is_503_and_bad_previous_is_ignored(client, quality_dir):
+    (quality_dir / "report.json").write_text("{not json", encoding="utf-8")
+    assert client.get("/demo/quality").status_code == 503
+    (quality_dir / "report.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    (quality_dir / "previous.json").write_text("[]", encoding="utf-8")
+    assert client.get("/demo/quality").json()["previous"] is None
+
+
+def test_quality_takes_no_path_from_the_client(client, quality_dir):
+    assert client.get("/demo/quality/../outside.json").status_code in (404, 405)
+    assert client.get("/demo/quality?file=../outside.json").status_code == 404

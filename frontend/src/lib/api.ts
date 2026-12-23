@@ -101,6 +101,61 @@ export interface DriftSummary {
   reports: { degraded: boolean; control: boolean };
 }
 
+export interface QualityKpi {
+  id: string;
+  dataset: string;
+  label: string;
+  value: number;
+  n: number;
+  ci95: [number, number] | null;
+  unit: string;
+  target: { op: string; value: number } | null;
+  status: "pass" | "fail" | "info";
+}
+
+export interface QualityInput {
+  name: string;
+  kind: string;
+  file: string;
+  sha256: string;
+  n: number;
+}
+
+export interface QualityFailure {
+  id: string;
+  dataset: string;
+  category: string;
+  question: string;
+  reason: string;
+  status: string;
+  expected_page: number | null;
+  detail: string;
+}
+
+export interface QualitySweepRow {
+  threshold: number;
+  false_refusal: number;
+  correct_refusal: number | null;
+  n_in_scope: number;
+  n_out_of_scope: number;
+}
+
+export interface QualityReport {
+  schema_version: string;
+  is_sample: boolean;
+  generated_at: string;
+  inputs: QualityInput[];
+  kpis: QualityKpi[];
+  threshold_sweep: { dataset: string; current: number; rows: QualitySweepRow[] };
+  failures: QualityFailure[];
+  failure_reasons: string[];
+}
+
+export interface QualityResponse {
+  report: QualityReport;
+  previous: QualityReport | null;
+}
+
 export interface ApiResult<T> {
   code: number;
   body: T | ErrorBody;
@@ -159,6 +214,7 @@ export const api = {
     request<FeedbackResponse>("/feedback", json({ request_id: requestId, vote, ...(reason ? { reason } : {}) })),
   triage: (text: string) => request<TriageResponse>("/triage", json({ text })),
   drift: () => request<DriftSummary>("/demo/drift/summary"),
+  quality: () => request<QualityResponse>("/demo/quality"),
 };
 
 /** Human message of an error body ("Value error, " prefix of Pydantic removed). */
