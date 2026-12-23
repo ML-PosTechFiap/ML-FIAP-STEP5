@@ -175,15 +175,17 @@ class SupportChatService:
             text = masked.text
             found = list(masked.found)
             turns: list[Turn] = []
-            # Every text of the history is untrusted client input: guarded and masked like the question, in any
-            # turn, so an old injection or banned topic blocks the request. The answers are only used to tell which
-            # turn has evidence (see src/rag/followup.py); they never become retrieval text, context or prompt.
-            for item in [] if guard.blocked or history is None else list(history):
+            # An empty history is no history. Every text of it is untrusted client input and gets its personal data
+            # masked. The old QUESTIONS are guarded like the question (they can become part of the rewritten one, so
+            # an old injection or banned topic blocks the request). The old ANSWERS are only used to tell which turn
+            # has evidence (see src/rag/followup.py): they never become retrieval text, context or prompt, so they are
+            # masked but not run through the input guard (an assistant text quoting an attack is not an attack).
+            history = list(history) if history else None
+            for item in [] if guard.blocked or history is None else history:
                 old = _as_turn(item)
-                old_question, question_guard = self._guard(old.question)
-                old_answer, answer_guard = self._guard(old.answer)
+                old_question, guard = self._guard(old.question)
+                old_answer = mask_pii(old.answer)
                 found += old_question.found + old_answer.found
-                guard = question_guard if question_guard.blocked else answer_guard
                 if guard.blocked:
                     break
                 turns.append(Turn(old_question.text, old_answer.text))

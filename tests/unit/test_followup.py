@@ -21,7 +21,7 @@ def test_without_history_is_standalone():
 def test_pronoun_follow_up_inherits_anchor():
     r = resolve("And how long does it take?", [ANCHOR], VOCAB)
     assert r.status == "rewritten"
-    assert "factory reset the router" in r.question and "how long" in r.question.lower()
+    assert "factory reset router" in r.question and "how long" in r.question.lower()
 
 
 def test_resolution_is_deterministic():
@@ -93,3 +93,11 @@ def test_holdout_style_standalone_questions_are_not_rewritten():
 def test_pii_pattern_order_regression():
     assert "[CPF]" in mask_pii("11912345678").text
     assert "[TELEFONE]" in mask_pii("5511912345678").text
+
+
+def test_compose_inherits_key_terms_not_the_whole_anchor_question():
+    from src.rag.followup import _compose
+
+    composed = _compose("How do I update the firmware manually?", "How long does it take?")
+    assert composed == "How long does it take? (update firmware manually)"
+    assert "How do I" not in composed

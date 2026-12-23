@@ -24,7 +24,7 @@ class ChatMetrics:
         self.requests = Counter("copilot_chat_requests_total", "POST /chat by outcome status.", ["status"], registry=r)
         self.refusals = Counter(
             "copilot_chat_refusals_total",
-            "Refusals and blocks by reason code (guardrail reason, or ANSWER_NOT_FOUND).",
+            "Refusals and blocks by reason code (guardrail reason, ANSWER_NOT_FOUND or FOLLOWUP_AMBIGUOUS).",
             ["reason"],
             registry=r,
         )
@@ -79,9 +79,12 @@ class ChatMetrics:
     def observe_outcome(self, outcome, total_seconds: float) -> None:
         """Records one answered /chat request. `outcome` is a ChatOutcome; only its numbers and codes are read."""
         self.requests.labels(outcome.status).inc()
-        reason = (
-            outcome.reason.value if outcome.reason else ("ANSWER_NOT_FOUND" if outcome.status == "not_found" else None)
-        )
+        if outcome.reason:
+            reason = outcome.reason.value
+        elif outcome.status == "not_found":
+            reason = "FOLLOWUP_AMBIGUOUS" if "FOLLOWUP_AMBIGUOUS" in outcome.flags else "ANSWER_NOT_FOUND"
+        else:
+            reason = None
         if reason:
             self.refusals.labels(reason).inc()
         for stage, seconds in outcome.timings.items():

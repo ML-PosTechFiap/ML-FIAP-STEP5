@@ -50,7 +50,8 @@ class ChatRequest(BaseModel):
         description=(
             f"Turnos anteriores (do mais antigo ao mais recente, no máximo {MAX_HISTORY_TURNS}, até "
             f"{MAX_HISTORY_CHARS} caracteres por texto) para perguntas de seguimento. Sem ele, o /chat se comporta "
-            "como antes."
+            "como antes. Lista vazia vale como ausente. A âncora da reescrita é o último turno cuja `answer` traz a "
+            "citação `[page N]`; sem ela, o seguimento é pedido de mais detalhes (`FOLLOWUP_AMBIGUOUS`)."
         ),
     )
 
