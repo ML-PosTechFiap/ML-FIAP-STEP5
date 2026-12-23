@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from langchain_core.documents import Document
 
-from src.rag.evidence import coverage, evidence_score, identifiers, stem, stems
+from src.rag.evidence import coverage, evidence_score, expand_query, identifiers, stem, stems
 from src.rag.generation.extractive import compose_answer, parse_prompt, rank_units, select_units
 from src.rag.generation.llm import llm_from_env
 from src.rag.generation.offline import ExtractiveDemoChatModel
@@ -14,7 +14,7 @@ from src.rag.generation.prompt import ANSWER_PROMPT, NOT_FOUND_ANSWER, format_co
 from src.rag.retrieval.lexical import Bm25Index, reciprocal_rank_fusion
 from src.rag.retrieval.vectorstore import Hit
 from src.rag.service import SupportChatService
-from src.rag.text_units import split_units
+from src.rag.text_units import MAX_FRAGMENT_WORDS, split_units
 from tests.fakes import BagOfWordsEmbeddings, StubPredictor
 
 TECHNICAL = frozenset({"Technical Support", "IT Support", "Product Support", "Service Outages and Maintenance"})
@@ -39,13 +39,51 @@ ERROR_PAGE = (
 
 def test_units_drop_the_section_title_and_rebuild_wrapped_sentences():
     units = split_units(RESET_PAGE)
-    assert [unit.kind for unit in units] == ["sentence"] * 5
-    assert units[0].text == "Restart (reboot): press the ON/OFF button, wait 10 seconds and press it again."
-    assert units[1].text == "Settings are kept."
+    assert [unit.kind for unit in units] == ["sentence"] * 3
+    # "Settings are kept." is a fragment: it stays with the sentence it refers to.
+    assert units[0].text == (
+        "Restart (reboot): press the ON/OFF button, wait 10 seconds and press it again. Settings are kept."
+    )
     assert (
-        units[2].text.startswith("Factory reset: with the router powered on") and "paper clip for 10" in units[2].text
+        units[1].text.startswith("Factory reset: with the router powered on") and "paper clip for 10" in units[1].text
     )
     assert not any("Reset and Recovery" in unit.text for unit in units)
+
+
+def test_a_warning_and_a_short_fragment_stay_with_the_sentence_before_them():
+    page = (
+        "8. Firmware Update\n"
+        "During a firmware update the Power LED blinks amber. The update takes about 5 minutes. Do NOT\n"
+        "turn off the router or disconnect the power during the update; an interrupted update may fail.\n"
+        "The current firmware version is shown on the Dashboard."
+    )
+    units = split_units(page)
+    assert len(units) == 2
+    assert units[0].text.startswith("During a firmware update") and "Do NOT turn off the router" in units[0].text
+    assert units[1].text == "The current firmware version is shown on the Dashboard."
+
+
+def test_only_fragments_of_six_words_or_fewer_are_glued_to_the_sentence_before():
+    assert MAX_FRAGMENT_WORDS == 6
+    seven = "The Wi-Fi name is printed on the label."  # 8 words: a unit of its own
+    page = f"The router has two bands.\n{seven}\nUse the app to change it."  # 6 words: glued
+    assert [unit.text for unit in split_units(page)] == [
+        "The router has two bands.",
+        f"{seven} Use the app to change it.",
+    ]
+    # nothing before it: the first short sentence is kept, not lost
+    assert [unit.text for unit in split_units("Settings are kept.")] == ["Settings are kept."]
+    # two long sentences are never merged
+    long_page = (
+        "The router keeps all of your saved settings after it restarts. The restart takes about one full minute."
+    )
+    assert len(split_units(long_page)) == 2
+
+
+def test_the_first_short_sentence_of_a_page_is_kept_and_a_warning_never_opens_a_unit():
+    units = [unit.text for unit in split_units("Settings are kept. Do NOT unplug the router during the restart.")]
+    assert units == ["Settings are kept. Do NOT unplug the router during the restart."]
+    assert [unit.text for unit in split_units("Settings are kept.")] == ["Settings are kept."]
 
 
 def test_table_rows_are_units_and_the_header_row_is_dropped():
@@ -73,8 +111,11 @@ def test_two_short_lines_are_prose_not_a_table():
     units = split_units(
         "Orbitlink AX3000 Dual-Band Router — User\nManual\nDocument version 2.1. This manual covers rev B."
     )
-    assert [unit.kind for unit in units] == ["sentence"] * 2
-    assert units[0].text == "Orbitlink AX3000 Dual-Band Router — User Manual Document version 2.1."
+    # the second sentence is a short fragment, so it stays with the first
+    assert [unit.kind for unit in units] == ["sentence"]
+    assert units[0].text == (
+        "Orbitlink AX3000 Dual-Band Router — User Manual Document version 2.1. This manual covers rev B."
+    )
 
 
 def test_stems_and_coverage():
@@ -144,6 +185,32 @@ def test_lexical_ranking_picks_the_factory_reset_sentence_not_the_reboot():
     answer = compose_answer(select_units(ranked))
     assert "paper clip" in answer and answer.endswith("[page 10]")
     assert "Restart (reboot)" not in answer
+
+
+def test_a_reboot_that_keeps_the_settings_gets_the_restart_not_the_factory_reset():
+    answer = compose_answer(
+        select_units(rank_units("How do I just reboot the router without losing my settings?", excerpts()))
+    )
+    assert "Settings are kept" in answer and "Factory reset" not in answer and "factory settings" not in answer
+    # without a "keep the settings" intent the factory reset still wins its own question
+    assert "paper clip" in compose_answer(select_units(rank_units("How do I factory reset the router?", excerpts())))
+
+
+def test_everyday_words_map_to_the_manual_wording():
+    assert stems("old phone charger") == ["different", "phone", "adapter"]
+    assert stem("reboot") == stem("restart") == "restart"
+    assert expand_query("Can I use my old charger?") == "Can I use my old charger? (power adapter)"
+    assert expand_query("How do I factory reset?") == "How do I factory reset?"
+
+
+def test_old_spare_and_another_only_mean_a_different_one_in_front_of_a_charger_or_adapter():
+    assert stems("Can I use another power adapter?") == ["use", "different", "power", "adapter"]
+    assert stems("a spare phone charger") == ["different", "phone", "adapter"]
+    # everywhere else the words stay as they are (no false match with "different adapter")
+    assert stems("How do I update the old firmware?") == ["update", "old", "firmware"]
+    assert stems("Is there another way to log in?") == ["another", "way", "log"]
+    assert stems("Where is the spare key?") == ["spare", "key"]
+    assert stem("old") == "old" and stem("another") == "another"
 
 
 def test_table_questions_return_only_the_row_asked_for_with_its_page():

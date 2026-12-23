@@ -25,7 +25,7 @@
     {
       "name": "holdout90",
       "kind": "file",
-      "file": "holdout-v2.json",
+      "file": "holdout90.json",
       "sha256": "c70d6c849288e79967c7ddb97d8b4b2343a31915a8fff4819d8bc6976cf1f828",
       "n": 90
     },

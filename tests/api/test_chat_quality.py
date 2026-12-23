@@ -34,6 +34,14 @@ QUESTIONS = [
     ("How far should I place the router from walls?", ["elevated"], ["Step 1"], 4),
     ("Can I use the router as a mesh node?", ["Mesh: up to three"], ["Reset and Recovery"], 6),
     ("What does a solid amber Internet LED mean?", ["no internet access"], ["LED State Meaning"], 11),
+    ("Can I power it with my old phone charger?", ["different adapter"], ["Não encontrei"], 2),
+    ("How do I just reboot the router without losing my settings?", ["Settings are kept"], ["Factory reset"], 10),
+    (
+        "The power light is blinking amber during the update. Can I unplug it?",
+        ["Power LED blinks amber", "about 5 minutes", "Do NOT turn off"],
+        [],
+        9,
+    ),
     ("What does error code E201 mean?", ["Download the .bin file again"], ["E101", "E102"], 13),
 ]
 
