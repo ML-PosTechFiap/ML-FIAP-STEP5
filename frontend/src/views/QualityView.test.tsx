@@ -59,6 +59,20 @@ describe("QualityView", () => {
     expect(document.querySelectorAll("time").length).toBe(2);
   });
 
+  it("shows 'ignorado' for a skipped input instead of N = 0 and an empty hash, and does not flag it as changed", async () => {
+    const skipped: QualityReport = {
+      ...report,
+      inputs: report.inputs.map((input, index) => (index === 1 ? { ...input, n: 0, file: "", sha256: "", skipped: true } : input)),
+    };
+    expect(changedInputs(skipped, report)).toEqual([]);
+    respond(200, { report: skipped, previous: report });
+    render(<QualityView />);
+    const row = (await screen.findByRole("rowheader", { name: skipped.inputs[1].name })).closest("tr")!;
+    expect(within(row).getByText("ignorado")).toBeTruthy();
+    expect(within(row).queryByText("0")).toBeNull();
+    expect(within(row).queryByText("mudou")).toBeNull();
+  });
+
   it("filters the failures by category with the keyboard-reachable chips", async () => {
     respond(200, { report, previous: null });
     render(<QualityView />);

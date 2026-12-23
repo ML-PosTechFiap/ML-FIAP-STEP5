@@ -23,8 +23,10 @@ export function kpiDelta(kpi: QualityKpi, previous: QualityReport | null): KpiDe
 /** Names of the inputs (question sets) whose file hash differs from the previous report. New inputs count as changed. */
 export function changedInputs(report: QualityReport, previous: QualityReport | null): string[] {
   if (!previous) return [];
-  const before = new Map(previous.inputs.map((input) => [input.name, input.sha256]));
-  return report.inputs.filter((input) => before.has(input.name) && before.get(input.name) !== input.sha256).map((input) => input.name);
+  const before = new Map(previous.inputs.filter((input) => !input.skipped).map((input) => [input.name, input.sha256]));
+  return report.inputs
+    .filter((input) => !input.skipped && before.has(input.name) && before.get(input.name) !== input.sha256)
+    .map((input) => input.name);
 }
 
 export function failureCategories(failures: QualityFailure[]): { category: string; count: number }[] {

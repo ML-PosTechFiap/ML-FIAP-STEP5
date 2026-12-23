@@ -18,8 +18,8 @@ import argparse
 import hashlib
 import json
 import os
-import shutil
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -41,6 +41,10 @@ FAILURE_REASONS = (
     "wrong_evidence",
     "not_as_wanted",
 )
+
+
+# /demo/quality needs strings in `file` and `sha256`: a skipped input uses "" (never null) and `skipped: true`.
+SKIPPED_HOLDOUT_INPUT = {"name": "holdout90", "kind": "file", "file": "", "sha256": "", "n": 0, "skipped": True}
 
 
 def rounded(value: float | None) -> float | None:
@@ -180,15 +184,17 @@ def sweep_block(dataset: str, frame: pd.DataFrame, current: float) -> dict:
 
     in_scope = frame[frame["group"] == "manual"]["relevance"]
     unrelated = frame[frame["group"] == "out_of_scope"]["relevance"]
+    # /demo/quality needs a number in false_refusal: with no in-scope question there is nothing to sweep (no rows).
     rows = [
         {
             "threshold": threshold,
-            "false_refusal": rounded(refusal_rate(in_scope, threshold)) if len(in_scope) else None,
+            "false_refusal": rounded(refusal_rate(in_scope, threshold)),
             "correct_refusal": rounded(refusal_rate(unrelated, threshold)) if len(unrelated) else None,
             "n_in_scope": int(len(in_scope)),
             "n_out_of_scope": int(len(unrelated)),
         }
         for threshold in EVIDENCE_SWEEP_THRESHOLDS
+        if len(in_scope)
     ]
     return {"dataset": dataset, "current": current, "rows": rows}
 
@@ -337,7 +343,7 @@ def build_report(holdout: Path | None = None) -> dict:
         }
     ]
     if holdout is None:  # asked for explicitly (--no-holdout): say so in the report, never skip it silently
-        inputs.append({"name": "holdout90", "kind": "file", "file": None, "sha256": None, "n": 0, "skipped": True})
+        inputs.append(SKIPPED_HOLDOUT_INPUT.copy())
     else:
         datasets["holdout90"] = load_question_file(Path(holdout))
         inputs.append(
@@ -460,13 +466,50 @@ def to_markdown(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Top-level keys /demo/quality requires (api/routes/demo.py::_QualityReport); a file without them is not a report.
+REQUIRED_KEYS = ("schema_version", "generated_at", "inputs", "kpis", "threshold_sweep", "failures", "failure_reasons")
+
+
+def atomic_write(path: Path, data: bytes) -> None:
+    """Write to a temp file in the same folder and rename it over `path`: readers never see a half-written file.
+
+    mkstemp creates the file as 0600; the final mode is the one of the file being replaced, or 0666 minus the umask for
+    a new file, so the API (another user in Docker) can read it."""
+    if path.exists():
+        mode = path.stat().st_mode & 0o777
+    else:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+
+
+def is_valid_report(path: Path) -> bool:
+    """True if `path` is a JSON object with the top-level keys the quality screen needs."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and all(key in data for key in REQUIRED_KEYS)
+
+
 def write_report(report: dict, out: Path) -> tuple[Path, Path]:
     out.mkdir(parents=True, exist_ok=True)
     json_path, md_path = out / "report.json", out / "report.md"
-    if json_path.exists():  # keep the last run so the UI can show deltas
-        shutil.copyfile(json_path, out / "previous.json")
-    json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    md_path.write_text(to_markdown(report), encoding="utf-8")
+    if json_path.is_file() and is_valid_report(json_path):  # keep the last run so the UI can show deltas
+        atomic_write(out / "previous.json", json_path.read_bytes())
+    atomic_write(json_path, (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+    atomic_write(md_path, to_markdown(report).encode("utf-8"))
     return json_path, md_path
 
 
