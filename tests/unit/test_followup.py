@@ -101,3 +101,11 @@ def test_compose_inherits_key_terms_not_the_whole_anchor_question():
     composed = _compose("How do I update the firmware manually?", "How long does it take?")
     assert composed == "How long does it take? (update firmware manually)"
     assert "How do I" not in composed
+
+
+def test_topic_drops_pii_placeholders_and_empty_verbs():
+    from src.rag.followup import _topic
+
+    assert "EMAIL" not in _topic("Send the report to [EMAIL] about the router", "and the warranty?")
+    assert _topic("Where should I put the router?", "can I mount it on the wall?") == "router"
+    assert "[" not in _topic("Call [PHONE] or [CPF] about the factory reset", "how long?")

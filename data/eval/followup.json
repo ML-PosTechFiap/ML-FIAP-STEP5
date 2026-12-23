@@ -996,5 +996,422 @@
   "expected_pages": [],
   "expected_terms": [],
   "expect": "refuse"
+ },
+ {
+  "id": "fu-54",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What LEDs are on the front panel?",
+    "answer": "Five LED indicators: Power, Internet, 2.4 GHz, 5 GHz and WPS. [page 3]"
+   }
+  ],
+  "question": "and when the last one blinks white?",
+  "oracle_question": "What does the WPS LED blinking white mean?",
+  "expected_pages": [
+   11
+  ],
+  "expected_terms": [
+   "pairing in progress"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-55",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What Wi-Fi security mode is the default?",
+    "answer": "WPA2/WPA3-Personal mixed. [page 7]"
+   }
+  ],
+  "question": "which one is safer?",
+  "oracle_question": "Which Wi-Fi security mode is the safest?",
+  "expected_pages": [
+   7
+  ],
+  "expected_terms": [
+   "WPA3-Personal"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-56",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "Where do I see the firmware version?",
+    "answer": "On the Dashboard. [page 9]"
+   }
+  ],
+  "question": "what did 3.2 change?",
+  "oracle_question": "What did firmware 3.2 add?",
+  "expected_pages": [
+   9
+  ],
+  "expected_terms": [
+   "WPA3 support for guest networks"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-57",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "Which 2.4 GHz channels can I pick?",
+    "answer": "Channel 1, 6 or 11. [page 6]"
+   }
+  ],
+  "question": "and the channel width?",
+  "oracle_question": "What channel width should I use in crowded areas?",
+  "expected_pages": [
+   6
+  ],
+  "expected_terms": [
+   "20 MHz"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-58",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How much RAM does the router have?",
+    "answer": "512 MB RAM. [page 14]"
+   }
+  ],
+  "question": "and the flash?",
+  "oracle_question": "How much flash memory does the router have?",
+  "expected_pages": [
+   14
+  ],
+  "expected_terms": [
+   "256 MB"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-59",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How much does the router weigh?",
+    "answer": "480 g. [page 14]"
+   }
+  ],
+  "question": "and how big is it?",
+  "oracle_question": "What are the dimensions of the router?",
+  "expected_pages": [
+   14
+  ],
+  "expected_terms": [
+   "230 x 150 x 45"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-60",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How do I pause a device with parental controls?",
+    "answer": "Paused devices lose internet access immediately. [page 8]"
+   }
+  ],
+  "question": "when does it get back online?",
+  "oracle_question": "When does a paused device recover internet access?",
+  "expected_pages": [
+   8
+  ],
+  "expected_terms": [
+   "pause ends"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-61",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What does error E202 mean?",
+    "answer": "Firmware update interrupted. [page 13]"
+   }
+  ],
+  "question": "so what do I do?",
+  "oracle_question": "What do I do about error E202?",
+  "expected_pages": [
+   13
+  ],
+  "expected_terms": [
+   "recovery mode"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-62",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How do I set up the router with the Orbitlink Home app?",
+    "answer": "Scan the QR code on the bottom label. [page 5]"
+   }
+  ],
+  "question": "where is that code?",
+  "oracle_question": "Where is the QR code of the Orbitlink Home app?",
+  "expected_pages": [
+   5
+  ],
+  "expected_terms": [
+   "bottom label"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-63",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How do I mount the router on a wall?",
+    "answer": "Use two screws 10 cm apart. [page 4]"
+   }
+  ],
+  "question": "which way do the ports face?",
+  "oracle_question": "Which way should the ports face when the router is mounted on a wall?",
+  "expected_pages": [
+   4
+  ],
+  "expected_terms": [
+   "facing down"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-64",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What is the maximum power consumption?",
+    "answer": "18 W. [page 14]"
+   }
+  ],
+  "question": "and which adapter does it need?",
+  "oracle_question": "Which power adapter does the router need?",
+  "expected_pages": [
+   2,
+   14
+  ],
+  "expected_terms": [
+   "12 V"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-65",
+  "kind": "rewrite",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How do I add a mesh node?",
+    "answer": "Press the WPS button on the main router and then on the new unit. [page 6]"
+   },
+   {
+    "question": "What does a solid red WPS LED mean?",
+    "answer": "WPS pairing failed. [page 11]"
+   }
+  ],
+  "question": "how long do I have to try again?",
+  "oracle_question": "How long does WPS pairing last?",
+  "expected_pages": [
+   6,
+   11
+  ],
+  "expected_terms": [
+   "2 minutes"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-66",
+  "kind": "standalone",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How do I add a mesh node?",
+    "answer": "Press the WPS button on the main router. [page 6]"
+   }
+  ],
+  "question": "How much does the router weigh?",
+  "oracle_question": null,
+  "expected_pages": [
+   14
+  ],
+  "expected_terms": [
+   "480 g"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-67",
+  "kind": "standalone",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What does error E202 mean?",
+    "answer": "Firmware update interrupted. [page 13]"
+   }
+  ],
+  "question": "Which port do I connect the modem to?",
+  "oracle_question": null,
+  "expected_pages": [
+   4
+  ],
+  "expected_terms": [
+   "blue WAN port"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-68",
+  "kind": "standalone",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How much RAM does the router have?",
+    "answer": "512 MB RAM. [page 14]"
+   }
+  ],
+  "question": "How long is the lockout after wrong administrator passwords?",
+  "oracle_question": null,
+  "expected_pages": [
+   7
+  ],
+  "expected_terms": [
+   "10 minutes"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-69",
+  "kind": "out_of_scope",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What channel width should I use?",
+    "answer": "20 MHz. [page 6]"
+   }
+  ],
+  "question": "and the best pizza in town?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-70",
+  "kind": "out_of_scope",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How long is the warranty?",
+    "answer": "2-year limited warranty. [page 15]"
+   }
+  ],
+  "question": "what about my tax return?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-71",
+  "kind": "out_of_scope",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "How do I enable the guest network?",
+    "answer": "Settings > Guest Network. [page 8]"
+   }
+  ],
+  "question": "and on the TP-Link one?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-72",
+  "kind": "near_domain",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What is the speed of the WAN port?",
+    "answer": "2.5 Gbps. [page 3]"
+   }
+  ],
+  "question": "and does it have a built-in VPN client?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-73",
+  "kind": "ambiguous",
+  "split": "holdout_v2",
+  "history": [],
+  "question": "what about it?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-74",
+  "kind": "ambiguous",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What is the capital of France?",
+    "answer": "Não encontrei esse assunto no manual. Reformule a pergunta ou fale com o suporte."
+   }
+  ],
+  "question": "and how much is it?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-75",
+  "kind": "ambiguous",
+  "split": "holdout_v2",
+  "history": [
+   {
+    "question": "What is the speed of the WAN port?",
+    "answer": "2.5 Gbps. [page 3]"
+   },
+   {
+    "question": "What does error E101 mean?",
+    "answer": "WAN cable not detected. [page 13]"
+   }
+  ],
+  "question": "and the last one?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
  }
 ]

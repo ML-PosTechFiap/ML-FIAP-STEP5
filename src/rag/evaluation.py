@@ -1113,13 +1113,15 @@ def run_questions(path: Path, details: bool = False, hybrid: bool = True) -> dic
 
 FOLLOWUP_FILE = Path(__file__).resolve().parents[2] / "data" / "eval" / "followup.json"
 FOLLOWUP_REWRITERS = ("none", "oracle", "followup")
+# holdout: blind when written, seen once in review; holdout_v2: written after it, measured once, never tuned on.
+FOLLOWUP_SPLITS = ("dev", "holdout", "holdout_v2")
 
 
 @dataclass(frozen=True)
 class FollowupCase:
     id: str
     kind: str  # rewrite | standalone | out_of_scope | near_domain | ambiguous
-    split: str  # dev | holdout (the holdout is blind: never tune rules on it)
+    split: str  # dev | holdout | holdout_v2 (never tune rules on the holdouts)
     history: tuple[dict, ...]
     question: str
     oracle_question: str | None
@@ -1143,8 +1145,8 @@ def load_followup_file(path: Path = FOLLOWUP_FILE) -> list[FollowupCase]:
         ids.add(item["id"])
         if item.get("kind") not in ("rewrite", "standalone", "out_of_scope", "near_domain", "ambiguous"):
             raise ValueError(f"{where}: invalid 'kind'.")
-        if item.get("split") not in ("dev", "holdout"):
-            raise ValueError(f"{where}: 'split' must be dev or holdout.")
+        if item.get("split") not in FOLLOWUP_SPLITS:
+            raise ValueError(f"{where}: 'split' must be one of {FOLLOWUP_SPLITS}.")
         if item.get("expect") not in ("answer", "refuse"):
             raise ValueError(f"{where}: 'expect' must be answer or refuse.")
         if not isinstance(item.get("question"), str) or not item["question"].strip():
@@ -1242,7 +1244,9 @@ def followup_metrics(frame: pd.DataFrame) -> pd.DataFrame:
     routers but not in the manual: the relevance guard is known not to catch them, see NEAR_DOMAIN_QUESTIONS);
     refusal_rate = share of those that were refused; false_refusal = share of answer cases that were not answered."""
     rows = []
-    for name, part in [("all", frame)] + [(split, frame[frame["split"] == split]) for split in ("dev", "holdout")]:
+    for name, part in [("all", frame)] + [(split, frame[frame["split"] == split]) for split in FOLLOWUP_SPLITS]:
+        if not len(part):
+            continue
         wants = part[part["expect"] == "answer"]
         refuse = part[part["expect"] == "refuse"]
 
@@ -1270,8 +1274,14 @@ def followup_metrics(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def run_followups(rewriter: str = "none", details: bool = False, hybrid: bool = True, path: Path = FOLLOWUP_FILE):
-    cases = load_followup_file(path)
+def run_followups(
+    rewriter: str = "none",
+    details: bool = False,
+    hybrid: bool = True,
+    path: Path = FOLLOWUP_FILE,
+    splits: tuple[str, ...] = FOLLOWUP_SPLITS,
+):
+    cases = [case for case in load_followup_file(path) if case.split in splits]
     service = production_service(hybrid=hybrid)
     frame = evaluate_followups(service, cases, rewriter)
     print(f"follow-up set: {path.name} ({len(cases)} cases), rewriter: {rewriter}, chunk {CHUNK_SIZE}/{CHUNK_OVERLAP}")
@@ -1520,6 +1530,9 @@ def main() -> None:
     )
     parser.add_argument("--followup", action="store_true", help="perguntas de seguimento com history (data/eval)")
     parser.add_argument(
+        "--splits", default=",".join(FOLLOWUP_SPLITS), help="--followup: dev,holdout,holdout_v2 (default: all)"
+    )
+    parser.add_argument(
         "--rewriter", choices=FOLLOWUP_REWRITERS, default="none", help="none = sem reescrita, oracle = teto"
     )
     parser.add_argument(
@@ -1534,7 +1547,7 @@ def main() -> None:
         run_compare_retrieval()
         return
     if args.followup:
-        run_followups(args.rewriter, args.details, hybrid)
+        run_followups(args.rewriter, args.details, hybrid, splits=tuple(args.splits.split(",")))
         return
     if args.hard_cases:
         run_hard_cases(hybrid, args.details)

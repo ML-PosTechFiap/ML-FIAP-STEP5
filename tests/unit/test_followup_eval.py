@@ -20,13 +20,15 @@ def cases():
 
 
 def test_set_is_large_enough_and_half_is_holdout(cases):
-    holdout = [case for case in cases if case.split == "holdout"]
-    assert len(cases) >= 40
-    assert abs(len(holdout) - len(cases) / 2) <= 2
+    first = [case for case in cases if case.split in ("dev", "holdout")]
+    holdout = [case for case in first if case.split == "holdout"]
+    assert len(first) >= 40
+    assert abs(len(holdout) - len(first) / 2) <= 2
+    assert len([case for case in cases if case.split == "holdout_v2"]) >= 20
 
 
 def test_every_kind_is_present_in_both_splits(cases):
-    for split in ("dev", "holdout"):
+    for split in ("dev", "holdout", "holdout_v2"):
         kinds = {case.kind for case in cases if case.split == split}
         assert kinds == {"rewrite", "standalone", "out_of_scope", "near_domain", "ambiguous"}
 

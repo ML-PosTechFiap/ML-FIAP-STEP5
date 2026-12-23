@@ -42,3 +42,9 @@ O `holdout` é cego: **não calibre regras nele**; use só `dev` para ajustar e 
 | fu-10 | holdout | «How do I enable remote management?» | «Which port does it use?» | «Which port does remote management use?» | p.7 `8443` |
 
 Teto medido com a reescrita perfeita (`--rewriter oracle`) e piso sem reescrita (`--rewriter none`) saem de `python -m src.rag.evaluation --followup`.
+
+## Conjuntos de medição
+
+- `dev` (27 casos): pode ser usado para ajustar regras.
+- `holdout` (26 casos): era cego, mas foi visto em revisão (as falhas foram listadas por id); trate como estimativa otimista e não ajuste nele.
+- `holdout_v2` (22 casos): escrito depois do ajuste, medido uma única vez com o código final, nunca usado para calibrar. É a estimativa sem vazamento.
