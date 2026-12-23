@@ -227,6 +227,8 @@ Os logs registram só o **código** do motivo e a categoria, nunca o texto da pe
 
 O filtro de injection é heurístico e pode ter falsos negativos e positivos; mantenha prompt, validação de saída e revisão dos documentos como camadas adicionais. Em produção na arquitetura AWS, o limite de tamanho do corpo e rate limit ficam no AWS WAF associado ao ALB; não são aplicados por esta API local, exceto o limite local descrito abaixo.
 
+**Perguntas de acompanhamento (`history`).** `POST /chat` aceita `history` opcional: lista de até 3 turnos `{"question", "answer"}` (cada texto com até 2000 caracteres, senão 422), do mais antigo ao mais recente. Se a pergunta depende da conversa ("e quanto tempo leva?", "and the 2.4 band?"), `src/rag/followup.py` a reescreve **sem LLM e de forma determinística**, herdando o tema do último turno que teve evidência (resposta com citação `[page N]`). A resposta traz `resolved_question` (só quando há `history`; sem `history` o corpo é idêntico ao anterior). Regras: pergunta completa nunca é reescrita; follow-up sem âncora clara (ex.: "ok, obrigado") devolve `status=not_found` com a flag `FOLLOWUP_AMBIGUOUS` e pede mais detalhes, sem chamar LLM; tópico fora do manual não é herdado. Segurança: todo texto do histórico passa por PII e pelo filtro de entrada (injection ou tema proibido em turno antigo dá 400); as respostas antigas só servem para escolher a âncora e **nunca** viram texto de busca, contexto ou prompt; o filtro, o gate de evidência e o escopo rodam sobre a pergunta já reescrita.
+
 **Status HTTP do /chat:**
 
 | Status | Quando |

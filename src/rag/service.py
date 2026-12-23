@@ -1,5 +1,8 @@
 """The /chat flow, in order:
 
+0. follow-ups (src/rag/followup.py): when the request has a history, every turn goes through step 1 and 2 too, and a
+   follow-up is rewritten into a complete question (deterministic, no LLM); from step 3 on, only the final question
+   is used. An ambiguous follow-up stops here and asks for more detail;
 1. input guardrails (prompt injection, banned topics) on the raw question — blocked questions stop here;
 2. privacy: personal data is masked; from here on only the masked text is used (classifier, retrieval, LLM, logs);
 3. triage with the stage-1 classifier and retrieval in the FAISS index of the manuals;
@@ -15,7 +18,7 @@
 import logging
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -29,6 +32,7 @@ from src.guardrails.pii import mask_pii
 from src.guardrails.relevance import check_relevance
 from src.guardrails.scope import check_product_scope
 from src.ml.prediction.predictor import TriagePredictor
+from src.rag.followup import Turn, resolve
 from src.rag.generation.llm import LLMUnavailableError
 from src.rag.generation.prompt import (
     ANSWER_PROMPT,
@@ -79,7 +83,14 @@ class ChatOutcome:
     masked_types: list[str] = field(default_factory=list)  # PII types masked, also when the input was then blocked
     chunks: int = 0
     evidence_score: float | None = None
+    # Set only when the request had a history: the question that went on to the pipeline (masked, maybe rewritten).
+    resolved_question: str | None = None
 
+
+FOLLOWUP_AMBIGUOUS_ANSWER = (
+    "Não consegui entender a que sua pergunta se refere. Reescreva com mais detalhes, citando o assunto "
+    "(por exemplo, o recurso ou o código de erro do roteador)."
+)
 
 ROUTING_MESSAGES = {
     "Billing and Payments": "Este assunto é de cobrança e pagamentos. Encaminhamos o chamado para a equipe financeira.",
@@ -103,6 +114,14 @@ def _stage(timings: dict[str, float], name: str) -> Iterator[None]:
 def _excerpt(text: str) -> str:
     text = " ".join(text.split())
     return text if len(text) <= EXCERPT_CHARS else text[: EXCERPT_CHARS - 1].rsplit(" ", 1)[0] + "…"
+
+
+def _as_turn(item: object) -> Turn:
+    if isinstance(item, Turn):
+        return item
+    if isinstance(item, Mapping):
+        return Turn(str(item["question"]), str(item.get("answer", "")))
+    return Turn(str(item.question), str(item.answer))  # type: ignore[attr-defined]
 
 
 class SupportChatService:
@@ -136,16 +155,49 @@ class SupportChatService:
     def llm_available(self) -> bool:
         return self.llm is not None
 
-    def answer(self, question: str, predictor: TriagePredictor) -> ChatOutcome:
+    @staticmethod
+    def _guard(text: str):
+        """Masks personal data and runs the input guard. The raw text is guarded first: masking rewrites it and must
+        never hide an injection; the masked text is checked too, so obfuscation that only masking resolves is seen."""
+        masked = mask_pii(text)
+        guard = check_input(text)
+        if not guard.blocked and masked.text != text:
+            guard = check_input(masked.text)
+        return masked, guard
+
+    def answer(
+        self, question: str, predictor: TriagePredictor, history: Sequence[Turn | Mapping[str, str]] | None = None
+    ) -> ChatOutcome:
         timings: dict[str, float] = {}
+        flags: list[str] = []
         with _stage(timings, "input_guard"):
-            masked = mask_pii(question)
+            masked, guard = self._guard(question)
             text = masked.text
-            # Guard the raw text first: masking rewrites it and must never hide an injection. The masked text is
-            # checked too, so obfuscation that only masking resolves is still seen.
-            guard = check_input(question)
-            if not guard.blocked and text != question:
-                guard = check_input(text)
+            found = list(masked.found)
+            turns: list[Turn] = []
+            # Every text of the history is untrusted client input: guarded and masked like the question, in any
+            # turn, so an old injection or banned topic blocks the request. The answers are only used to tell which
+            # turn has evidence (see src/rag/followup.py); they never become retrieval text, context or prompt.
+            for item in [] if guard.blocked or history is None else list(history):
+                old = _as_turn(item)
+                old_question, question_guard = self._guard(old.question)
+                old_answer, answer_guard = self._guard(old.answer)
+                found += old_question.found + old_answer.found
+                guard = question_guard if question_guard.blocked else answer_guard
+                if guard.blocked:
+                    break
+                turns.append(Turn(old_question.text, old_answer.text))
+            resolution = None
+            if not guard.blocked and history is not None:
+                resolution = resolve(text, turns, getattr(self.index, "vocabulary", None))
+                if resolution.status == "rewritten":
+                    # The rewritten question is what the pipeline will read: guard it as a whole, since a fragment
+                    # of an old turn and a fragment of the new one may only be an injection together.
+                    rewritten_mask, guard = self._guard(resolution.question)
+                    text = rewritten_mask.text
+                    found += rewritten_mask.found
+                    flags.append("FOLLOWUP_REWRITTEN")
+        masked_types = sorted(set(found))
         if guard.blocked:
             logger.info("chat blocked reason=%s", guard.reason)
             return ChatOutcome(
@@ -153,8 +205,19 @@ class SupportChatService:
                 answer=guard.message,
                 blocked=True,
                 reason=guard.reason,
-                masked_types=masked.found,
+                masked_types=masked_types,
                 timings=timings,
+            )
+        if resolution is not None and resolution.status == "ambiguous":
+            logger.info("chat followup ambiguous")
+            return ChatOutcome(
+                status="not_found",
+                answer=FOLLOWUP_AMBIGUOUS_ANSWER,
+                pii_masked=masked_types,
+                flags=(["INPUT_PII_MASKED"] if masked_types else []) + ["FOLLOWUP_AMBIGUOUS"],
+                masked_types=masked_types,
+                timings=timings,
+                resolved_question=text,
             )
 
         with _stage(timings, "triage"):
@@ -164,10 +227,11 @@ class SupportChatService:
             answer="",
             category=prediction.category,
             confidence=round(prediction.confidence, 4),
-            pii_masked=masked.found,
-            flags=["INPUT_PII_MASKED"] if masked.found else [],
-            masked_types=masked.found,
+            pii_masked=masked_types,
+            flags=(["INPUT_PII_MASKED"] if masked_types else []) + flags,
+            masked_types=masked_types,
             timings=timings,
+            resolved_question=text if history is not None else None,
         )
         with _stage(timings, "retrieval"):
             hits = self.index.search(text, k=self.top_k)
