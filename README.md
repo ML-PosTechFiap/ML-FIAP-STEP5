@@ -264,7 +264,7 @@ Os números desta seção vêm destes comandos, rodados no repositório (offline
 | `... --bootstrap` | bootstrap pareado de cada chunking contra 800/150 |
 | `... --compare-retrieval` | bootstrap pareado: híbrido menos denso, em 800/150 |
 | `... --answers` | `answer_hit` do respondedor offline, pelo mesmo serviço do `/chat` |
-| `... --followup [--rewriter none\|oracle\|followup] [--details]` | perguntas de seguimento com `history` (`data/eval/followup.json`, 53 casos, metade holdout cego); contrato em `docs/followup-contract.md` |
+| `... --followup [--rewriter none\|oracle\|followup] [--splits dev,holdout,holdout_v2] [--details]` | perguntas de seguimento com `history` (`data/eval/followup.json`, 75 casos: dev 27, holdout 26, holdout_v2 22; os holdouts não servem para calibrar); contrato em `docs/followup-contract.md` |
 | `... --routing` | roteamento do `/chat` e varredura de regras alternativas |
 | `... --hard-cases [--details]` | outro produto, aparelhos clientes, perguntas curtas e chamados de outras equipes, antes e depois, pelo serviço completo |
 | `... --questions arquivo.json [--details]` | as mesmas métricas sobre um arquivo de perguntas externo |

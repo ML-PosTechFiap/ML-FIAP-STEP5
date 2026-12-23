@@ -11,6 +11,8 @@ from src.rag.evaluation import (
     followup_metrics,
     followup_rewriter,
     load_followup_file,
+    parse_followup_splits,
+    run_followups,
 )
 
 
@@ -122,3 +124,23 @@ def test_empty_groups_give_none_not_zero():
     )
     row = followup_metrics(frame).set_index("split").loc["dev"]
     assert row["wrong_evidence"] is None or pd.isna(row["wrong_evidence"])
+
+
+def test_splits_are_validated():
+    assert parse_followup_splits("dev, holdout_v2") == ("dev", "holdout_v2")
+    for bad in ("", "devv", "dev,holdout2", " , "):
+        with pytest.raises(ValueError):
+            parse_followup_splits(bad)
+    with pytest.raises(ValueError):
+        run_followups(splits=("nope",))
+
+
+def test_cli_exits_with_an_error_on_an_invalid_split(monkeypatch, capsys):
+    import sys
+
+    from src.rag.evaluation import main
+
+    monkeypatch.setattr(sys, "argv", ["evaluation", "--followup", "--splits", "devv"])
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    assert exit_info.value.code == 2 and "invalid split" in capsys.readouterr().err

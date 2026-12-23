@@ -1274,6 +1274,15 @@ def followup_metrics(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def parse_followup_splits(text: str) -> tuple[str, ...]:
+    """ "dev,holdout" -> ("dev", "holdout"). Raises ValueError for an unknown or empty name."""
+    names = tuple(name.strip() for name in text.split(",") if name.strip())
+    unknown = [name for name in names if name not in FOLLOWUP_SPLITS]
+    if not names or unknown:
+        raise ValueError(f"invalid split {unknown or text!r}; valid: {', '.join(FOLLOWUP_SPLITS)}")
+    return names
+
+
 def run_followups(
     rewriter: str = "none",
     details: bool = False,
@@ -1281,7 +1290,10 @@ def run_followups(
     path: Path = FOLLOWUP_FILE,
     splits: tuple[str, ...] = FOLLOWUP_SPLITS,
 ):
+    splits = parse_followup_splits(",".join(splits))
     cases = [case for case in load_followup_file(path) if case.split in splits]
+    if not cases:
+        raise ValueError(f"no follow-up case in the splits {splits}")
     service = production_service(hybrid=hybrid)
     frame = evaluate_followups(service, cases, rewriter)
     print(f"follow-up set: {path.name} ({len(cases)} cases), rewriter: {rewriter}, chunk {CHUNK_SIZE}/{CHUNK_OVERLAP}")
@@ -1547,7 +1559,11 @@ def main() -> None:
         run_compare_retrieval()
         return
     if args.followup:
-        run_followups(args.rewriter, args.details, hybrid, splits=tuple(args.splits.split(",")))
+        try:
+            splits = parse_followup_splits(args.splits)
+        except ValueError as error:
+            parser.error(str(error))
+        run_followups(args.rewriter, args.details, hybrid, splits=splits)
         return
     if args.hard_cases:
         run_hard_cases(hybrid, args.details)
