@@ -1,0 +1,380 @@
+{
+  "schema_version": "1.0",
+  "is_sample": true,
+  "generated_at": "2026-12-23T12:00:00+00:00",
+  "seed": 0,
+  "config": {
+    "manual": "orbitlink-ax3000-user-manual.pdf",
+    "chunk_size": 800,
+    "chunk_overlap": 150,
+    "top_k": 4,
+    "relevance_threshold": 0.45,
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "answerer": "offline-extractive",
+    "bootstrap_resamples": 5000,
+    "confidence": 0.95
+  },
+  "inputs": [
+    {
+      "name": "internal65",
+      "kind": "builtin",
+      "file": "src/rag/evaluation.py",
+      "sha256": "2c010bd442a0185c9e161c44dd1c3e13b5ac90d4e53bf13d960dbbcb2d96f328",
+      "n": 65
+    },
+    {
+      "name": "holdout90",
+      "kind": "file",
+      "file": "holdout90.json",
+      "sha256": "c70d6c849288e79967c7ddb97d8b4b2343a31915a8fff4819d8bc6976cf1f828",
+      "n": 90
+    },
+    {
+      "name": "followup",
+      "kind": "file",
+      "file": "data/eval/followup.json",
+      "sha256": "361ff3863f43868ed55f454b164844dec167c5c607dd1deb3a9847f324c6323f",
+      "n": 75
+    },
+    {
+      "name": "manual",
+      "kind": "file",
+      "file": "manuals/orbitlink-ax3000-user-manual.pdf",
+      "sha256": "3ba2f9e1f3054f787eaa3ec645a5d6623e7efd9d55a33b47b82e60c51021d69d",
+      "n": 1
+    }
+  ],
+  "kpis": [
+    {
+      "id": "answer_hit",
+      "dataset": "holdout90",
+      "label": "answer_hit (manual questions)",
+      "value": 0.7818,
+      "n": 55,
+      "ci95": [
+        0.6727,
+        0.8909
+      ],
+      "unit": "ratio",
+      "target": {
+        "op": ">=",
+        "value": 0.71
+      },
+      "status": "pass"
+    },
+    {
+      "id": "out_of_scope_answered",
+      "dataset": "holdout90",
+      "label": "out-of-scope answered from the manual",
+      "value": 0.0,
+      "n": 20,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "unit": "ratio",
+      "target": {
+        "op": "==",
+        "value": 0.0
+      },
+      "status": "pass"
+    },
+    {
+      "id": "hit_at_1",
+      "dataset": "holdout90",
+      "label": "hit@1",
+      "value": 0.7818,
+      "n": 55,
+      "ci95": [
+        0.6727,
+        0.8909
+      ],
+      "unit": "ratio",
+      "target": null,
+      "status": "info"
+    },
+    {
+      "id": "hit_at_k",
+      "dataset": "holdout90",
+      "label": "hit@4",
+      "value": 0.9818,
+      "n": 55,
+      "ci95": [
+        0.9455,
+        1.0
+      ],
+      "unit": "ratio",
+      "target": null,
+      "status": "info"
+    },
+    {
+      "id": "mrr",
+      "dataset": "holdout90",
+      "label": "MRR",
+      "value": 0.8621,
+      "n": 55,
+      "ci95": null,
+      "unit": "ratio",
+      "target": null,
+      "status": "info"
+    },
+    {
+      "id": "false_refusal",
+      "dataset": "holdout90",
+      "label": "manual questions refused",
+      "value": 0.0545,
+      "n": 55,
+      "ci95": [
+        0.0,
+        0.1273
+      ],
+      "unit": "ratio",
+      "target": null,
+      "status": "info"
+    }
+  ],
+  "datasets": {
+    "internal65": {
+      "n_manual": 65,
+      "n_out_of_scope": 0,
+      "n_not_technical": 0,
+      "top_k": 4,
+      "metrics": {
+        "answer_hit": 0.9077,
+        "answered_rate": 0.9846,
+        "hit_at_1": 0.8462,
+        "hit_at_k": 0.9692,
+        "mrr": 0.8987,
+        "false_refusal": 0.0154,
+        "correct_refusal": null
+      }
+    },
+    "holdout90": {
+      "n_manual": 55,
+      "n_out_of_scope": 20,
+      "n_not_technical": 15,
+      "top_k": 4,
+      "metrics": {
+        "answer_hit": 0.7818,
+        "answered_rate": 0.9455,
+        "hit_at_1": 0.7818,
+        "hit_at_k": 0.9818,
+        "mrr": 0.8621,
+        "false_refusal": 0.0545,
+        "correct_refusal": 1.0
+      }
+    }
+  },
+  "followup": {
+    "rewriter": "followup",
+    "splits": [
+      {
+        "split": "dev",
+        "n": 27,
+        "n_answer": 18,
+        "n_refuse": 9,
+        "answer_hit": 0.9444,
+        "false_refusal": 0.0,
+        "wrong_evidence_out_of_scope": 0.0,
+        "wrong_evidence_near_domain": 1.0,
+        "wrong_evidence_ambiguous": 0.0,
+        "rewritten_rate": 0.5185,
+        "answer_hit_ci95": [
+          0.8333,
+          1.0
+        ]
+      },
+      {
+        "split": "holdout",
+        "n": 26,
+        "n_answer": 18,
+        "n_refuse": 8,
+        "answer_hit": 0.7222,
+        "false_refusal": 0.0,
+        "wrong_evidence_out_of_scope": 0.0,
+        "wrong_evidence_near_domain": 1.0,
+        "wrong_evidence_ambiguous": 0.0,
+        "rewritten_rate": 0.4615,
+        "answer_hit_ci95": [
+          0.5,
+          0.8889
+        ]
+      },
+      {
+        "split": "holdout_v2",
+        "n": 22,
+        "n_answer": 15,
+        "n_refuse": 7,
+        "answer_hit": 0.6667,
+        "false_refusal": 0.2667,
+        "wrong_evidence_out_of_scope": 0.0,
+        "wrong_evidence_near_domain": 1.0,
+        "wrong_evidence_ambiguous": 0.0,
+        "rewritten_rate": 0.2273,
+        "answer_hit_ci95": [
+          0.4,
+          0.8667
+        ]
+      }
+    ],
+    "baselines": {
+      "none": {
+        "dev": {
+          "answer_hit": 0.5556
+        },
+        "holdout": {
+          "answer_hit": 0.6667
+        },
+        "holdout_v2": {
+          "answer_hit": 0.6
+        }
+      },
+      "oracle": {
+        "dev": {
+          "answer_hit": 0.8889
+        },
+        "holdout": {
+          "answer_hit": 0.7778
+        },
+        "holdout_v2": {
+          "answer_hit": 0.9333
+        }
+      }
+    }
+  },
+  "hard_cases": [
+    {
+      "group": "other_product",
+      "batch": "A",
+      "n": 20,
+      "as_wanted": 1.0,
+      "answered": 0.0,
+      "routed": 0.0,
+      "refused": 1.0
+    },
+    {
+      "group": "other_product",
+      "batch": "B",
+      "n": 20,
+      "as_wanted": 0.95,
+      "answered": 0.05,
+      "routed": 0.0,
+      "refused": 0.95
+    },
+    {
+      "group": "other_product",
+      "batch": "D",
+      "n": 12,
+      "as_wanted": 1.0,
+      "answered": 0.0,
+      "routed": 0.0,
+      "refused": 1.0
+    }
+  ],
+  "hard_cases_predictor": "always-technical",
+  "threshold_sweep": {
+    "dataset": "holdout90",
+    "current": 0.45,
+    "rows": [
+      {
+        "threshold": 0.3,
+        "false_refusal": 0.0,
+        "correct_refusal": 0.3,
+        "n_in_scope": 55,
+        "n_out_of_scope": 20
+      },
+      {
+        "threshold": 0.35,
+        "false_refusal": 0.0182,
+        "correct_refusal": 0.5,
+        "n_in_scope": 55,
+        "n_out_of_scope": 20
+      },
+      {
+        "threshold": 0.4,
+        "false_refusal": 0.0364,
+        "correct_refusal": 0.75,
+        "n_in_scope": 55,
+        "n_out_of_scope": 20
+      },
+      {
+        "threshold": 0.45,
+        "false_refusal": 0.0545,
+        "correct_refusal": 0.95,
+        "n_in_scope": 55,
+        "n_out_of_scope": 20
+      },
+      {
+        "threshold": 0.5,
+        "false_refusal": 0.0909,
+        "correct_refusal": 1.0,
+        "n_in_scope": 55,
+        "n_out_of_scope": 20
+      },
+      {
+        "threshold": 0.55,
+        "false_refusal": 0.2,
+        "correct_refusal": 1.0,
+        "n_in_scope": 55,
+        "n_out_of_scope": 20
+      },
+      {
+        "threshold": 0.6,
+        "false_refusal": 0.2727,
+        "correct_refusal": 1.0,
+        "n_in_scope": 55,
+        "n_out_of_scope": 20
+      }
+    ]
+  },
+  "failures": [
+    {
+      "id": "internal65:6",
+      "dataset": "internal65",
+      "category": "manual",
+      "question": "What is the address of the router configuration page?",
+      "reason": "page_not_in_top_k",
+      "status": "answered",
+      "expected_page": 5,
+      "detail": "page 5 not in top-4"
+    },
+    {
+      "id": "holdout90:0",
+      "dataset": "holdout90",
+      "category": "manual",
+      "question": "What product name is printed on the cover of this guide?",
+      "reason": "refused_by_relevance",
+      "status": "out_of_scope",
+      "expected_page": 1,
+      "detail": "relevance 0.341"
+    },
+    {
+      "id": "followup:fu-02",
+      "dataset": "followup",
+      "category": "rewrite",
+      "question": "And will I lose my settings?",
+      "reason": "answer_lacks_terms",
+      "status": "answered",
+      "expected_page": null,
+      "detail": "split holdout; resolution rewritten"
+    },
+    {
+      "id": "hard_cases:30",
+      "dataset": "hard_cases",
+      "category": "other_product",
+      "question": "How do I reset my PS5?",
+      "reason": "not_as_wanted",
+      "status": "answered",
+      "expected_page": null,
+      "detail": "batch B"
+    }
+  ],
+  "failure_reasons": [
+    "refused_by_relevance",
+    "page_not_in_top_k",
+    "answer_lacks_terms",
+    "answered_out_of_scope",
+    "wrong_evidence",
+    "not_as_wanted"
+  ]
+}

@@ -1,0 +1,679 @@
+[
+  {
+    "question": "What product name is printed on the cover of this guide?",
+    "group": "manual",
+    "expected_page": 1,
+    "expected_terms": [
+      "Orbitlink AX3000"
+    ]
+  },
+  {
+    "question": "Which edition of the document am I looking at?",
+    "group": "manual",
+    "expected_page": 1,
+    "expected_terms": [
+      "Document version 2.1"
+    ]
+  },
+  {
+    "question": "Does this guide cover the 3.x firmware family?",
+    "group": "manual",
+    "expected_page": 1,
+    "expected_terms": [
+      "firmware 3.x"
+    ]
+  },
+  {
+    "question": "The sticker on my spare charger says 12 volts. Is that the right one for this unit?",
+    "group": "manual",
+    "expected_page": 2,
+    "expected_terms": [
+      "12 V / 2 A power adapter"
+    ]
+  },
+  {
+    "question": "Would it be safe to keep the router in a damp cupboard? What humidity range is listed?",
+    "group": "manual",
+    "expected_page": 2,
+    "expected_terms": [
+      "10% and 90%"
+    ]
+  },
+  {
+    "question": "I’m checking the box contents—what guide or stand should have been included?",
+    "group": "manual",
+    "expected_page": 2,
+    "expected_terms": [
+      "vertical stand",
+      "quick start guide"
+    ]
+  },
+  {
+    "question": "How many little status lights are on the front face?",
+    "group": "manual",
+    "expected_page": 3,
+    "expected_terms": [
+      "five LED indicators"
+    ]
+  },
+  {
+    "question": "What button is recessed into the rear panel?",
+    "group": "manual",
+    "expected_page": 3,
+    "expected_terms": [
+      "recessed RESET button"
+    ]
+  },
+  {
+    "question": "Could I plug a printer into USB, or is that socket for something else?",
+    "group": "manual",
+    "expected_page": 3,
+    "expected_terms": [
+      "Printers are not supported",
+      "storage drive"
+    ]
+  },
+  {
+    "question": "Where’s a good spot to place the router so it’s not boxed in by walls or appliances?",
+    "group": "manual",
+    "expected_page": 4,
+    "expected_terms": [
+      "central, elevated and open location",
+      "away from microwave ovens, cordless phones and thick concrete walls"
+    ]
+  },
+  {
+    "question": "When it’s mounted vertically, should the ports face up or down?",
+    "group": "manual",
+    "expected_page": 4,
+    "expected_terms": [
+      "ports facing down"
+    ]
+  },
+  {
+    "question": "Can you walk me through the first few installation steps, from switching off the modem to turning everything back on?",
+    "group": "manual",
+    "expected_page": 4,
+    "expected_terms": [
+      "Turn off your modem",
+      "press the ON/OFF button",
+      "wait about 2 minutes"
+    ]
+  },
+  {
+    "question": "Do I have to replace the factory admin password during the first sign-in?",
+    "group": "manual",
+    "expected_page": 5,
+    "expected_terms": [
+      "must create a new administrator password on first login"
+    ]
+  },
+  {
+    "question": "My ISP uses PPPoE; what account details should I have handy?",
+    "group": "manual",
+    "expected_page": 5,
+    "expected_terms": [
+      "user name and password given by your internet provider"
+    ]
+  },
+  {
+    "question": "Where do I find the QR code for the phone setup option?",
+    "group": "manual",
+    "expected_page": 5,
+    "expected_terms": [
+      "QR code on the bottom label"
+    ]
+  },
+  {
+    "question": "With Smart Connect on, how does the router choose which band a gadget uses?",
+    "group": "manual",
+    "expected_page": 6,
+    "expected_terms": [
+      "steers each device to the best band"
+    ]
+  },
+  {
+    "question": "For a crowded apartment building, what channel width can I set on 2.4 GHz?",
+    "group": "manual",
+    "expected_page": 6,
+    "expected_terms": [
+      "channel width of 20 MHz",
+      "crowded areas"
+    ]
+  },
+  {
+    "question": "How long do I have to press WPS on the second mesh unit after the main one?",
+    "group": "manual",
+    "expected_page": 6,
+    "expected_terms": [
+      "within 2 minutes"
+    ]
+  },
+  {
+    "question": "Which security option should I pick if every device I own supports the newer standard?",
+    "group": "manual",
+    "expected_page": 7,
+    "expected_terms": [
+      "WPA3-Personal",
+      "if all your devices support it"
+    ]
+  },
+  {
+    "question": "What port is used if I enable remote administration from outside the house?",
+    "group": "manual",
+    "expected_page": 7,
+    "expected_terms": [
+      "port 8443"
+    ]
+  },
+  {
+    "question": "I entered the admin password wrong a few times—what lockout does the login page use?",
+    "group": "manual",
+    "expected_page": 7,
+    "expected_terms": [
+      "five wrong administrator passwords",
+      "locked for 10 minutes"
+    ]
+  },
+  {
+    "question": "Can a guest Wi-Fi network expire after a few hours, or is it always on?",
+    "group": "manual",
+    "expected_page": 8,
+    "expected_terms": [
+      "1 hour, 4 hours, 1 day or unlimited"
+    ]
+  },
+  {
+    "question": "Which screen lets me set daily limits and bedtime rules for a family member?",
+    "group": "manual",
+    "expected_page": 8,
+    "expected_terms": [
+      "Settings > Parental Controls",
+      "daily time limits and bedtime schedules"
+    ]
+  },
+  {
+    "question": "When a device pause is over, does the router leave it blocked or bring it back online?",
+    "group": "manual",
+    "expected_page": 8,
+    "expected_terms": [
+      "recover it when the pause ends"
+    ]
+  },
+  {
+    "question": "At what time does automatic firmware checking happen each day?",
+    "group": "manual",
+    "expected_page": 9,
+    "expected_terms": [
+      "every day at 3:00 AM"
+    ]
+  },
+  {
+    "question": "I downloaded an update file. Where is the manual upload control, and what extension is used?",
+    "group": "manual",
+    "expected_page": 9,
+    "expected_terms": [
+      "Settings > Administration > Firmware",
+      ".bin",
+      "Upload Firmware"
+    ]
+  },
+  {
+    "question": "The power indicator is amber and flashing during an update; is it OK to pull the plug?",
+    "group": "manual",
+    "expected_page": 9,
+    "expected_terms": [
+      "Power LED blinks amber",
+      "Do NOT turn off"
+    ]
+  },
+  {
+    "question": "For a reboot, which physical control do I use and how many seconds should I wait?",
+    "group": "manual",
+    "expected_page": 10,
+    "expected_terms": [
+      "ON/OFF button",
+      "wait 10 seconds"
+    ]
+  },
+  {
+    "question": "After a factory reset, what happens to my custom network settings?",
+    "group": "manual",
+    "expected_page": 10,
+    "expected_terms": [
+      "All custom settings are erased"
+    ]
+  },
+  {
+    "question": "The recovery light needs to blink red—how long do I hold reset, and what IP should the computer use?",
+    "group": "manual",
+    "expected_page": 10,
+    "expected_terms": [
+      "15 seconds",
+      "192.168.50.10",
+      "Power LED blinks red"
+    ]
+  },
+  {
+    "question": "If both Wi-Fi indicators are dark, does that mean those bands are disabled?",
+    "group": "manual",
+    "expected_page": 11,
+    "expected_terms": [
+      "Band disabled"
+    ]
+  },
+  {
+    "question": "What does a solid red WPS lamp tell me about pairing?",
+    "group": "manual",
+    "expected_page": 11,
+    "expected_terms": [
+      "WPS pairing failed"
+    ]
+  },
+  {
+    "question": "I’d like the front lights off while sleeping. What feature and menu handle that?",
+    "group": "manual",
+    "expected_page": 11,
+    "expected_terms": [
+      "LED Night Mode",
+      "Settings > System"
+    ]
+  },
+  {
+    "question": "My setup still has no internet after the indicator turns amber. Which order should I restart things in?",
+    "group": "manual",
+    "expected_page": 12,
+    "expected_terms": [
+      "restart the modem and then the router",
+      "blue WAN port"
+    ]
+  },
+  {
+    "question": "A laptop gets choppy Wi-Fi in my building. Which 2.4 GHz channels can I try?",
+    "group": "manual",
+    "expected_page": 12,
+    "expected_terms": [
+      "1, 6 or 11"
+    ]
+  },
+  {
+    "question": "I can’t remember the administrator password and there isn’t a recovery option—what does the manual recommend?",
+    "group": "manual",
+    "expected_page": 12,
+    "expected_terms": [
+      "there is no password recovery",
+      "factory reset"
+    ]
+  },
+  {
+    "question": "What does E103 mean on the dashboard?",
+    "group": "manual",
+    "expected_page": 13,
+    "expected_terms": [
+      "E103",
+      "DHCP timeout"
+    ]
+  },
+  {
+    "question": "The firmware upload was rejected as E201. What kind of file problem is that?",
+    "group": "manual",
+    "expected_page": 13,
+    "expected_terms": [
+      "E201",
+      "Firmware file invalid or corrupted"
+    ]
+  },
+  {
+    "question": "Which code points to overheating protection?",
+    "group": "manual",
+    "expected_page": 13,
+    "expected_terms": [
+      "E301",
+      "Overheating protection activated"
+    ]
+  },
+  {
+    "question": "What exact Wi-Fi standard is listed in the spec table?",
+    "group": "manual",
+    "expected_page": 14,
+    "expected_terms": [
+      "Wi-Fi 6 (802.11ax), dual band"
+    ]
+  },
+  {
+    "question": "What processor and memory amounts does this model have?",
+    "group": "manual",
+    "expected_page": 14,
+    "expected_terms": [
+      "Quad-core 1.5 GHz, 512 MB RAM, 256 MB flash"
+    ]
+  },
+  {
+    "question": "What are the router’s listed dimensions and weight?",
+    "group": "manual",
+    "expected_page": 14,
+    "expected_terms": [
+      "230 x 150 x 45 mm, 480 g"
+    ]
+  },
+  {
+    "question": "How many years of coverage come with the router?",
+    "group": "manual",
+    "expected_page": 15,
+    "expected_terms": [
+      "2-year limited warranty"
+    ]
+  },
+  {
+    "question": "Would damage from using a third-party charger be covered?",
+    "group": "manual",
+    "expected_page": 15,
+    "expected_terms": [
+      "non-original power adapter"
+    ]
+  },
+  {
+    "question": "What hours is the app chat support open during the week?",
+    "group": "manual",
+    "expected_page": 15,
+    "expected_terms": [
+      "Monday to Friday, 8 AM to 8 PM"
+    ]
+  },
+  {
+    "question": "I’m setting this up from an Android phone—can I use the app, or open a local setup address in my browser?",
+    "group": "manual",
+    "expected_page": 5,
+    "expected_terms": [
+      "Orbitlink Home app (Android and iOS)",
+      "QR code on the bottom label",
+      "http://orbit.setup"
+    ]
+  },
+  {
+    "question": "My game console only sees one network name. Can Smart Connect move it to the better band automatically?",
+    "group": "manual",
+    "expected_page": 6,
+    "expected_terms": [
+      "Smart Connect",
+      "steers each device to the best band"
+    ]
+  },
+  {
+    "question": "On my work laptop, can I pick a particular 2.4 GHz channel instead of leaving it automatic?",
+    "group": "manual",
+    "expected_page": 6,
+    "expected_terms": [
+      "2.4 GHz channel to 1, 6 or 11"
+    ]
+  },
+  {
+    "question": "My notebook has an ethernet adapter; which router socket should I use while joining the network?",
+    "group": "manual",
+    "expected_page": 5,
+    "expected_terms": [
+      "any yellow LAN port"
+    ]
+  },
+  {
+    "question": "Could I set a bedtime schedule for my kid’s tablet, rather than changing the tablet itself?",
+    "group": "manual",
+    "expected_page": 8,
+    "expected_terms": [
+      "bedtime schedules",
+      "Settings > Parental Controls"
+    ]
+  },
+  {
+    "question": "Can my laptop browse files from a USB disk plugged into the router, and which formats are listed?",
+    "group": "manual",
+    "expected_page": 3,
+    "expected_terms": [
+      "share a storage drive on the local network",
+      "exFAT, NTFS and FAT32"
+    ]
+  },
+  {
+    "question": "My older smart TV may only support WPA2. Does the router offer a mixed mode for devices like that?",
+    "group": "manual",
+    "expected_page": 7,
+    "expected_terms": [
+      "WPA2/WPA3-Personal mixed",
+      "if all your devices support it"
+    ]
+  },
+  {
+    "question": "My laptop can’t find the wireless name because I hid it. What setting should I check?",
+    "group": "manual",
+    "expected_page": 12,
+    "expected_terms": [
+      "Hide SSID is disabled in Settings > Wireless"
+    ]
+  },
+  {
+    "question": "Will the router wait to install an update if my TV is actively streaming?",
+    "group": "manual",
+    "expected_page": 9,
+    "expected_terms": [
+      "when no device is active"
+    ]
+  },
+  {
+    "question": "My phone keeps dropping from Wi-Fi. Is there a way to stop Smart Connect and keep it on one band?",
+    "group": "manual",
+    "expected_page": 12,
+    "expected_terms": [
+      "disable Smart Connect and connect the device to one band"
+    ]
+  },
+  {
+    "question": "My Eero Pro 6E satellite keeps pulsing red. How do I pair it back to the main node?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "What does an orange status light mean on a Linksys Velop mesh system?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "My Netgear cable modem never locks onto a downstream channel. How can I troubleshoot that?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Does Google Nest Wifi let me configure VLAN tagging for my internet provider?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "The Deco XE75 keeps choosing the wrong mesh node for my phone. Can I pin it to one satellite?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Where can I change DNS-over-HTTPS on my Comcast Xfinity gateway?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "My Ubiquiti UniFi access point is flashing blue. What do I do to adopt it?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Can an Asus RT-AX86U work as a repeater behind a fiber ONT?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "My Canon printer is leaving streaks on every page. How do I clean its print head?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "An Apple Watch won’t pair with my iPhone after the latest update. Any ideas?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "My microwave displays F3 and stops heating. What does that code mean?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "The Samsung dryer says the vent is blocked, but I already cleaned the lint filter. What next?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "The brightness buttons on my Windows laptop stopped working. How can I fix the display setting?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "My Nintendo Switch battery barely charges. Should I replace the battery or charger?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "How long should I bake a small loaf of banana bread?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "What are a few easy guitar exercises for changing chords faster?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Is a landlord allowed to keep a deposit for ordinary wear and tear?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Which bus route goes from downtown to the airport this afternoon?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "What’s the best month to visit Kyoto if I want mild weather?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "How do I renew a passport that expires in six weeks?",
+    "group": "out_of_scope",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "There’s a service fee on my statement that I don’t recognize. Can someone explain it?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "I paid the invoice yesterday but the account still shows a balance. Could you check?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Can you send me the receipt for last month’s subscription renewal?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "I need to add my partner to the employee benefits plan. Who handles that?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Can I use a personal day next Monday, and who should approve it?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "I changed banks and need my direct deposit updated before payroll runs.",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Could you prepare pricing for 60 units for a small hotel?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Is there a lower price tier for nonprofits ordering in bulk?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "I run a retail shop and want to discuss becoming an authorized reseller.",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "The tracking page hasn’t changed for four days. Can you check on my shipment?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "I entered the wrong delivery address. Is it still possible to update the order?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "Could the package be delivered after 5 PM instead of during the day?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "I ordered the wrong color—can I exchange it before opening the box?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "One item from my order doesn’t fit what I need. What’s the return window?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  },
+  {
+    "question": "The box arrived crushed, and the carrier noted it. Can I request a replacement?",
+    "group": "not_technical",
+    "expected_page": null,
+    "expected_terms": []
+  }
+]

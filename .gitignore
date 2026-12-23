@@ -21,6 +21,8 @@ data/processed/*
 # MLflow local tracking (SQLite + artifacts, ~180 MB)
 artifacts/mlflow/*
 artifacts/monitoring/*
+# Quality report (python -m src.rag.quality_report): generated, offline, reproducible
+artifacts/quality/*
 !artifacts/monitoring/.gitkeep
 mlruns/
 !artifacts/mlflow/.gitkeep

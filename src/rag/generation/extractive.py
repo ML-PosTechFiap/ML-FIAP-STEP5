@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from src.rag.evidence import evidence_score, identifiers, stems
+from src.rag.evidence import evidence_score, expand_query, identifiers, stems
 from src.rag.text_units import split_units
 
 MAX_UNITS = 3
@@ -20,6 +20,18 @@ SCORE_MARGIN = 0.10
 # bonus and the others a share of it that falls linearly to zero after the last one.
 RANK_PRIOR = 0.15
 
+# "reboot without losing my settings": the answer is the unit that says the settings are kept, not the one that erases
+# them. A unit is boosted (or demoted) only when the question is about keeping the settings.
+KEEP_BONUS = 0.20
+ERASE_PENALTY = 0.40
+_KEEP_QUESTION = re.compile(
+    r"\b(?:without (?:losing|erasing|wiping|resetting)|"
+    r"(?:lose|losing|lost|erase|erasing|wipe|keep|keeping) (?:\w+ )?settings|"
+    r"settings (?:be )?(?:lost|erased|kept|safe))\b",
+    re.IGNORECASE,
+)
+_KEEPS = re.compile(r"\b(?:kept|preserved|retained)\b", re.IGNORECASE)
+_ERASES = re.compile(r"\b(?:erased|factory settings|factory reset)\b", re.IGNORECASE)
 _EXCERPT = re.compile(r"\[page (\d+)\] \([^)]*\)\n(.*?)(?=\n\n\[page \d+\]|\Z)", re.DOTALL)
 _QUESTION_MARKER = "\n\nQUESTION:\n"
 
@@ -41,6 +53,13 @@ def parse_prompt(prompt: str) -> tuple[list[tuple[int, str]], str]:
     context, marker, question = prompt.partition(_QUESTION_MARKER)
     excerpts = [(int(page), text) for page, text in _EXCERPT.findall(context)]
     return excerpts, question.strip() if marker else ""
+
+
+def keep_adjustment(text: str) -> float:
+    """+KEEP_BONUS for a unit that says settings are kept, -ERASE_PENALTY for one that erases them."""
+    if _KEEPS.search(text):
+        return KEEP_BONUS
+    return -ERASE_PENALTY if _ERASES.search(text) else 0.0
 
 
 def rank_units(
@@ -67,15 +86,18 @@ def rank_units(
     cosines = np.zeros(len(units))
     if embed_query is not None and embed_documents is not None:
         vectors = embed_documents([unit[1] for unit in units])
-        cosines = vectors @ embed_query(question)
+        cosines = vectors @ embed_query(expand_query(question))
     question_stems, question_ids = frozenset(stems(question)), identifiers(question)
+    keeps = bool(_KEEP_QUESTION.search(question))
     ranked = [
         Candidate(
             page,
             text,
             kind,
             position,
-            evidence_score(float(cosine), question_stems, text, question_identifiers=question_ids) + prior,
+            evidence_score(float(cosine), question_stems, text, question_identifiers=question_ids)
+            + prior
+            + (keep_adjustment(text) if keeps else 0.0),
         )
         for (page, text, kind, position), cosine, prior in zip(units, cosines, priors, strict=True)
     ]

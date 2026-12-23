@@ -26,7 +26,7 @@ with warnings.catch_warnings():
 
 from src.guardrails.scope import manual_vocabulary
 from src.rag.chunking.splitter import split_documents
-from src.rag.evidence import evidence_score, identifiers, stems
+from src.rag.evidence import evidence_score, expand_query, identifiers, stems
 from src.rag.ingestion.loader import load_manuals
 from src.rag.retrieval.lexical import Bm25Index, reciprocal_rank_fusion
 from src.rag.text_units import split_units
@@ -144,7 +144,7 @@ class ManualIndex:
     def search(self, query: str, k: int) -> list[Hit]:
         if self.embeddings is None:
             return [Hit(doc, float(score)) for doc, score in self.store.similarity_search_with_score(query, k=k)]
-        query_vector = np.array(self.embeddings.embed_query(query), dtype=float)
+        query_vector = np.array(self.embeddings.embed_query(expand_query(query)), dtype=float)
         query_vector /= max(float(np.linalg.norm(query_vector)), 1e-12)
         ranked = self.store.similarity_search_with_score_by_vector(list(query_vector), k=self.chunk_count)
         cosine = np.zeros(self.chunk_count)
