@@ -278,3 +278,19 @@ def test_quality_has_safe_headers(client, quality_dir):
 def test_quality_takes_no_path_from_the_client(client, quality_dir):
     assert client.get("/demo/quality/../outside.json").status_code in (404, 405)
     assert client.get("/demo/quality?file=../outside.json").status_code == 404
+
+
+def test_a_generated_report_and_its_rotated_previous_pass_the_endpoint(client, quality_dir):
+    """What the generator writes (rotation included) is served with 200 and both files: no null breaks the schema."""
+    from src.rag import quality_report as qr
+
+    report = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    # the --no-holdout shape: a skipped input must keep string fields
+    report["inputs"] = [qr.SKIPPED_HOLDOUT_INPUT if item["name"] == "holdout90" else item for item in report["inputs"]]
+    qr.write_report(report, quality_dir)
+    qr.write_report({**report, "generated_at": "2031-01-01T00:00:00Z"}, quality_dir)
+    response = client.get("/demo/quality")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["report"]["generated_at"] == "2031-01-01T00:00:00Z"
+    assert body["previous"]["generated_at"] == report["generated_at"]

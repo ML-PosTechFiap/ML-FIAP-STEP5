@@ -118,6 +118,48 @@ def test_write_report_keeps_the_previous_report(tmp_path):
     assert json.loads((out / "report.json").read_text(encoding="utf-8")) == second
 
 
+def test_first_run_has_no_previous_and_no_temp_files_are_left(tmp_path):
+    out = tmp_path / "out"
+    qr.write_report(json.loads(SAMPLE.read_text(encoding="utf-8")), out)
+    assert not (out / "previous.json").exists()
+    assert sorted(path.name for path in out.iterdir()) == ["report.json", "report.md"]
+
+
+def test_an_invalid_report_is_not_copied_to_previous(tmp_path):
+    sample = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    for broken in ("{not json", "[]", json.dumps({"kpis": []})):
+        out = tmp_path / f"out{abs(hash(broken))}"
+        out.mkdir()
+        (out / "report.json").write_text(broken, encoding="utf-8")
+        qr.write_report(sample, out)
+        assert not (out / "previous.json").exists()
+        assert json.loads((out / "report.json").read_text(encoding="utf-8")) == sample
+    # an older valid previous.json survives a run whose predecessor was invalid
+    (out / "previous.json").write_text(json.dumps(sample), encoding="utf-8")
+    (out / "report.json").write_text("{not json", encoding="utf-8")
+    qr.write_report({**sample, "generated_at": "2031-01-01T00:00:00Z"}, out)
+    assert json.loads((out / "previous.json").read_text(encoding="utf-8")) == sample
+
+
+def test_the_rotation_is_atomic_a_failed_write_keeps_the_old_file(tmp_path, monkeypatch):
+    target = tmp_path / "previous.json"
+    target.write_text("old", encoding="utf-8")
+
+    def boom(*_):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(qr.os, "replace", boom)
+    with pytest.raises(OSError):
+        qr.atomic_write(target, b"new")
+    assert target.read_text(encoding="utf-8") == "old"
+    assert [path.name for path in tmp_path.iterdir()] == ["previous.json"]  # the temp file is cleaned up
+
+
+def test_sweep_without_in_scope_questions_has_no_null_rows():
+    frame = pd.DataFrame({"group": ["out_of_scope"], "relevance": [0.1]})
+    assert qr.sweep_block("x", frame, 0.3)["rows"] == []
+
+
 def _model_is_cached() -> bool:
     try:
         from huggingface_hub import try_to_load_from_cache
@@ -158,7 +200,7 @@ def test_a_missing_holdout_is_an_error_and_skipping_it_is_recorded(tmp_path, mon
     with pytest.raises(FileNotFoundError, match="--no-holdout"):
         qr.build_report(tmp_path / "nope.json")
     sample = json.loads(SAMPLE.read_text(encoding="utf-8"))
-    skipped = {"name": "holdout90", "kind": "file", "file": None, "sha256": None, "n": 0, "skipped": True}
+    skipped = qr.SKIPPED_HOLDOUT_INPUT
     sample["inputs"] = [skipped if item["name"] == "holdout90" else item for item in sample["inputs"]]
     assert "IGNORADO" in qr.to_markdown(sample)
 
