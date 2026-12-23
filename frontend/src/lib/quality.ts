@@ -51,6 +51,8 @@ export const CATEGORY_TEXT: Record<string, string> = {
   manual: "Manual",
   out_of_scope: "Fora do escopo",
   not_technical: "Não técnica",
+  non_technical: "Não técnica",
+  other_product: "Outro produto",
   rewrite: "Reescrita",
   standalone: "Independente",
   near_domain: "Domínio próximo",

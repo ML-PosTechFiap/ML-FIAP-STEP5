@@ -1,5 +1,5 @@
 import { ClipboardCheck, Hash, ListFilter, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { Component, useEffect, useId, useState, type ReactNode } from "react";
 
 import { Badge, Card, Delta, SectionHeader, PageHeader } from "../components/ui";
 import { api, errorMessage, type ErrorBody, type QualityKpi, type QualityReport, type QualityResponse, type QualitySweepRow } from "../lib/api";
@@ -138,32 +138,40 @@ function SweepChart({ rows, current, dataset }: { rows: QualitySweepRow[]; curre
   );
 }
 
+const PAGE_SIZE = 25;
+
 function Failures({ report }: { report: QualityReport }) {
   const [category, setCategory] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const categories = failureCategories(report.failures);
-  const shown = filterFailures(report.failures, category);
+  const filtered = filterFailures(report.failures, category);
+  const shown = filtered.slice(0, limit);
+  const pick = (next: string | null) => {
+    setCategory(next);
+    setLimit(PAGE_SIZE);
+  };
   const chip = (active: boolean) =>
     `rounded-full border px-3 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
       active ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-ink-2 hover:bg-canvas"
     }`;
   return (
     <Card className="p-5">
-      <SectionHeader icon={ListFilter} title="Falhas" action={<span className="text-sm text-ink-2" aria-live="polite">{shown.length} de {report.failures.length}</span>} />
+      <SectionHeader icon={ListFilter} title="Falhas" action={<span className="text-sm text-ink-2" aria-live="polite">{filtered.length} de {report.failures.length}</span>} />
       {report.failures.length === 0 ? (
         <p className="text-sm text-ink-2">Nenhuma falha neste relatório.</p>
       ) : (
         <>
           <div role="group" aria-label="Filtrar por categoria" className="mb-4 flex flex-wrap gap-2">
-            <button type="button" aria-pressed={category === null} onClick={() => setCategory(null)} className={chip(category === null)}>
+            <button type="button" aria-pressed={category === null} onClick={() => pick(null)} className={chip(category === null)}>
               Todas ({report.failures.length})
             </button>
             {categories.map((item) => (
-              <button key={item.category} type="button" aria-pressed={category === item.category} onClick={() => setCategory(item.category)} className={chip(category === item.category)}>
+              <button key={item.category} type="button" aria-pressed={category === item.category} onClick={() => pick(item.category)} className={chip(category === item.category)}>
                 {CATEGORY_TEXT[item.category] ?? item.category} ({item.count})
               </button>
             ))}
           </div>
-          <div className="overflow-x-auto">
+          <div role="region" aria-label="Tabela de perguntas que falharam, role para os lados" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             <table className="w-full min-w-[640px] text-left text-sm">
               <caption className="sr-only">Perguntas que falharam{category ? `, categoria ${CATEGORY_TEXT[category] ?? category}` : ""}</caption>
               <thead>
@@ -191,6 +199,14 @@ function Failures({ report }: { report: QualityReport }) {
               </tbody>
             </table>
           </div>
+          {filtered.length > shown.length && (
+            <div className="mt-3 flex items-center gap-3 text-sm text-ink-2">
+              <span>Mostrando {shown.length} de {filtered.length}</span>
+              <button type="button" onClick={() => setLimit((value) => value + PAGE_SIZE)} className={chip(false)}>
+                Mostrar mais {Math.min(PAGE_SIZE, filtered.length - shown.length)}
+              </button>
+            </div>
+          )}
         </>
       )}
     </Card>
@@ -205,7 +221,7 @@ function Inputs({ report, previous, changed }: { report: QualityReport; previous
         Gerado em <time dateTime={report.generated_at}>{dateText(report.generated_at)}</time>
         {previous && <> · anterior em <time dateTime={previous.generated_at}>{dateText(previous.generated_at)}</time></>}
       </p>
-      <div className="overflow-x-auto">
+      <div role="region" aria-label="Tabela de entradas e hashes, role para os lados" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <table className="w-full min-w-[480px] text-left text-sm">
           <caption className="sr-only">Arquivos de entrada do relatório e seus hashes SHA-256</caption>
           <thead>
@@ -271,13 +287,52 @@ export function QualityView() {
           <p className="mt-1 text-sm text-ink-2">{load.message}</p>
         </div>
       )}
-      {load.state === "ready" && <Ready data={load.data} />}
+      {load.state === "ready" && (
+        <Boundary>
+          <Ready data={load.data} />
+        </Boundary>
+      )}
     </>
   );
 }
 
+/** Missing optional sections never blank the screen: empty lists stand in for them. */
+function withDefaults(report: QualityReport): QualityReport {
+  return {
+    ...report,
+    inputs: report.inputs ?? [],
+    kpis: report.kpis ?? [],
+    failures: report.failures ?? [],
+    failure_reasons: report.failure_reasons ?? [],
+    threshold_sweep: {
+      dataset: report.threshold_sweep?.dataset ?? "",
+      current: report.threshold_sweep?.current ?? 0,
+      rows: report.threshold_sweep?.rows ?? [],
+    },
+  };
+}
+
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" className="rounded-xl border border-line bg-surface p-5 shadow-card">
+        <div className="flex items-center gap-2 font-medium">
+          <TriangleAlert className="size-4 text-warn" aria-hidden /> Não foi possível mostrar este relatório
+        </div>
+        <p className="mt-1 text-sm text-ink-2">O arquivo tem um formato que a tela não entende. Gere o relatório de novo.</p>
+      </div>
+    );
+  }
+}
+
 function Ready({ data }: { data: QualityResponse }) {
-  const { report, previous } = data;
+  const report = withDefaults(data.report);
+  const previous = data.previous ? withDefaults(data.previous) : null;
   const changed = changedInputs(report, previous);
   return (
     <div className="space-y-6">

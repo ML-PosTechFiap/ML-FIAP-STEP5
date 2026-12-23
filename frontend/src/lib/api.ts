@@ -144,6 +144,7 @@ export interface QualityReport {
   schema_version: string;
   is_sample: boolean;
   generated_at: string;
+  /** The API validates these before serving; the screen still treats them as possibly absent. */
   inputs: QualityInput[];
   kpis: QualityKpi[];
   threshold_sweep: { dataset: string; current: number; rows: QualitySweepRow[] };
