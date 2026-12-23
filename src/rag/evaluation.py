@@ -8,6 +8,8 @@ Usage: uv run python -m src.rag.evaluation [--configs 300:100,500:100,800:150]
        uv run python -m src.rag.evaluation --compare-retrieval   (paired bootstrap: hybrid minus dense retrieval)
        uv run python -m src.rag.evaluation --answers      (answer_hit of the offline answerer through /chat's service)
        uv run python -m src.rag.evaluation --questions FILE.json [--details]   (an external question file)
+       uv run python -m src.rag.evaluation --followup [--rewriter none|oracle|followup] [--details]
+                                                        (follow-up questions with history, data/eval/followup.json)
 
 The --questions file is a JSON list; every item has this shape (expected_page and expected_terms are optional):
     {"question": str, "group": "manual" | "out_of_scope" | "not_technical",
@@ -1109,6 +1111,205 @@ def run_questions(path: Path, details: bool = False, hybrid: bool = True) -> dic
     return metrics
 
 
+FOLLOWUP_FILE = Path(__file__).resolve().parents[2] / "data" / "eval" / "followup.json"
+FOLLOWUP_REWRITERS = ("none", "oracle", "followup")
+# holdout: blind when written, seen once in review; holdout_v2: written after it, measured once, never tuned on.
+FOLLOWUP_SPLITS = ("dev", "holdout", "holdout_v2")
+
+
+@dataclass(frozen=True)
+class FollowupCase:
+    id: str
+    kind: str  # rewrite | standalone | out_of_scope | near_domain | ambiguous
+    split: str  # dev | holdout | holdout_v2 (never tune rules on the holdouts)
+    history: tuple[dict, ...]
+    question: str
+    oracle_question: str | None
+    expected_pages: tuple[int, ...]
+    expected_terms: tuple[str, ...]
+    expect: str  # answer | refuse
+
+
+def load_followup_file(path: Path = FOLLOWUP_FILE) -> list[FollowupCase]:
+    """Reads and validates the follow-up set. Raises ValueError with the case id."""
+    import json
+
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, list) or not data:
+        raise ValueError("The follow-up file must be a non-empty JSON list.")
+    cases, ids = [], set()
+    for item in data:
+        where = f"case {item.get('id') if isinstance(item, dict) else item!r}"
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or item["id"] in ids:
+            raise ValueError(f"{where}: 'id' must be a unique string.")
+        ids.add(item["id"])
+        if item.get("kind") not in ("rewrite", "standalone", "out_of_scope", "near_domain", "ambiguous"):
+            raise ValueError(f"{where}: invalid 'kind'.")
+        if item.get("split") not in FOLLOWUP_SPLITS:
+            raise ValueError(f"{where}: 'split' must be one of {FOLLOWUP_SPLITS}.")
+        if item.get("expect") not in ("answer", "refuse"):
+            raise ValueError(f"{where}: 'expect' must be answer or refuse.")
+        if not isinstance(item.get("question"), str) or not item["question"].strip():
+            raise ValueError(f"{where}: 'question' must be a non-empty string.")
+        history = item.get("history", [])
+        if not isinstance(history, list) or len(history) > 3:
+            raise ValueError(f"{where}: 'history' must be a list of at most 3 turns.")
+        for turn in history:
+            if not isinstance(turn, dict) or not isinstance(turn.get("question"), str):
+                raise ValueError(f"{where}: every turn needs 'question' and 'answer' strings.")
+            if not isinstance(turn.get("answer"), str):
+                raise ValueError(f"{where}: every turn needs 'question' and 'answer' strings.")
+        if sum(len(turn["question"]) + len(turn["answer"]) for turn in history) > 2000:
+            raise ValueError(f"{where}: 'history' is over 2000 characters.")
+        if item["kind"] == "rewrite" and not item.get("oracle_question"):
+            raise ValueError(f"{where}: a 'rewrite' case needs 'oracle_question'.")
+        if item["expect"] == "answer" and not item.get("expected_terms"):
+            raise ValueError(f"{where}: an 'answer' case needs 'expected_terms'.")
+        cases.append(
+            FollowupCase(
+                item["id"],
+                item["kind"],
+                item["split"],
+                tuple(history),
+                item["question"],
+                item.get("oracle_question"),
+                tuple(item.get("expected_pages", [])),
+                tuple(item.get("expected_terms", [])),
+                item["expect"],
+            )
+        )
+    return cases
+
+
+def followup_rewriter(name: str):
+    """(question, case) -> (text for the pipeline, status). "none" ignores the history (the baseline: what /chat does
+    without the feature); "oracle" uses the hand-written full question of every rewrite case (the ceiling, it tests
+    the labels and the retrieval, not any rewriter); "followup" calls src.rag.followup.resolve."""
+    if name == "none":
+        return lambda case: (case.question, "standalone")
+    if name == "oracle":
+        return lambda case: (
+            (case.oracle_question, "rewritten") if case.oracle_question else (case.question, "standalone")
+        )
+    if name == "followup":
+        from src.rag.followup import resolve
+
+        def rewrite(case: FollowupCase) -> tuple[str, str]:
+            result = resolve(case.question, [dict(turn) for turn in case.history])
+            return result.question, result.status
+
+        return rewrite
+    raise ValueError(f"rewriter must be one of {FOLLOWUP_REWRITERS}")
+
+
+def evaluate_followups(service: SupportChatService, cases: list[FollowupCase], rewriter: str = "none") -> pd.DataFrame:
+    """Each case through the /chat service after the chosen rewriter. status 'ambiguous' is a refusal and never
+    reaches the pipeline. A case answered with `expect == refuse` is wrong evidence."""
+    rewrite = followup_rewriter(rewriter)
+    predictor = TechnicalPredictor()
+    rows = []
+    for case in cases:
+        text, resolution = rewrite(case)
+        if resolution == "ambiguous":
+            status, answer, pages = "refused_ambiguous", "", []
+        else:
+            outcome = service.answer(text, predictor)
+            status, answer, pages = outcome.status, outcome.answer, [source.page for source in outcome.sources]
+        answered = status == "answered"
+        rows.append(
+            {
+                "id": case.id,
+                "split": case.split,
+                "kind": case.kind,
+                "expect": case.expect,
+                "question": case.question,
+                "sent": text,
+                "resolution": resolution,
+                "status": status,
+                "answered": answered,
+                "answer_hit": bool(
+                    answered and case.expect == "answer" and terms_found(answer, case.expected_terms)[0]
+                ),
+                "page_hit": bool(answered and any(page in case.expected_pages for page in pages)),
+                "answer": answer,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def followup_metrics(frame: pd.DataFrame) -> pd.DataFrame:
+    """Per split (and "all"): n; answer_hit over the cases that expect an answer (rewrite + standalone), also split
+    by kind; wrong_evidence = share of refuse cases (out_of_scope, near_domain, ambiguous) that were answered;
+    wrong_evidence_out_of_scope (clearly foreign topics, the target is 0) is reported apart from near_domain (about
+    routers but not in the manual: the relevance guard is known not to catch them, see NEAR_DOMAIN_QUESTIONS);
+    refusal_rate = share of those that were refused; false_refusal = share of answer cases that were not answered."""
+    rows = []
+    for name, part in [("all", frame)] + [(split, frame[frame["split"] == split]) for split in FOLLOWUP_SPLITS]:
+        if not len(part):
+            continue
+        wants = part[part["expect"] == "answer"]
+        refuse = part[part["expect"] == "refuse"]
+
+        def rate(group: pd.DataFrame, column: str) -> float | None:
+            return float(group[column].mean()) if len(group) else None
+
+        rows.append(
+            {
+                "split": name,
+                "n": len(part),
+                "n_answer": len(wants),
+                "n_refuse": len(refuse),
+                "answer_hit": rate(wants, "answer_hit"),
+                "answer_hit_rewrite": rate(wants[wants["kind"] == "rewrite"], "answer_hit"),
+                "answer_hit_standalone": rate(wants[wants["kind"] == "standalone"], "answer_hit"),
+                "false_refusal": float((~wants["answered"]).mean()) if len(wants) else None,
+                "wrong_evidence": rate(refuse, "answered"),
+                "wrong_evidence_out_of_scope": rate(refuse[refuse["kind"] == "out_of_scope"], "answered"),
+                "wrong_evidence_near_domain": rate(refuse[refuse["kind"] == "near_domain"], "answered"),
+                "wrong_evidence_ambiguous": rate(refuse[refuse["kind"] == "ambiguous"], "answered"),
+                "refusal_rate": float((~refuse["answered"]).mean()) if len(refuse) else None,
+                "rewritten_rate": float((part["resolution"] == "rewritten").mean()) if len(part) else None,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def parse_followup_splits(text: str) -> tuple[str, ...]:
+    """ "dev,holdout" -> ("dev", "holdout"). Raises ValueError for an unknown or empty name."""
+    names = tuple(name.strip() for name in text.split(",") if name.strip())
+    unknown = [name for name in names if name not in FOLLOWUP_SPLITS]
+    if not names or unknown:
+        raise ValueError(f"invalid split {unknown or text!r}; valid: {', '.join(FOLLOWUP_SPLITS)}")
+    return names
+
+
+def run_followups(
+    rewriter: str = "none",
+    details: bool = False,
+    hybrid: bool = True,
+    path: Path = FOLLOWUP_FILE,
+    splits: tuple[str, ...] = FOLLOWUP_SPLITS,
+):
+    splits = parse_followup_splits(",".join(splits))
+    cases = [case for case in load_followup_file(path) if case.split in splits]
+    if not cases:
+        raise ValueError(f"no follow-up case in the splits {splits}")
+    service = production_service(hybrid=hybrid)
+    frame = evaluate_followups(service, cases, rewriter)
+    print(f"follow-up set: {path.name} ({len(cases)} cases), rewriter: {rewriter}, chunk {CHUNK_SIZE}/{CHUNK_OVERLAP}")
+    print("answer_hit: share of 'answer' cases (rewrite + standalone) whose answer has all expected terms.")
+    print("wrong_evidence: share of 'refuse' cases (out_of_scope, near_domain, ambiguous) answered from the manual.")
+    print(followup_metrics(frame).round(3).to_string(index=False))
+    if details:
+        bad = frame[
+            ((frame["expect"] == "answer") & ~frame["answer_hit"]) | ((frame["expect"] == "refuse") & frame["answered"])
+        ]
+        print("== cases that missed (answer lacks terms / wrong evidence)")
+        for row in bad.itertuples():
+            print(f"  [{row.split}/{row.kind}] {row.id} {row.status}: {row.question} -> sent: {row.sent}")
+    return frame
+
+
 def baseline_rules(service: SupportChatService) -> SupportChatService:
     """The same service without the product-scope guardrail and without the ticket-intent correction of the routing:
     how /chat behaved before them (only these two features differ)."""
@@ -1339,6 +1540,13 @@ def main() -> None:
     parser.add_argument(
         "--details", action="store_true", help="lista as perguntas que falharam (--questions, --hard-cases)"
     )
+    parser.add_argument("--followup", action="store_true", help="perguntas de seguimento com history (data/eval)")
+    parser.add_argument(
+        "--splits", default=",".join(FOLLOWUP_SPLITS), help="--followup: dev,holdout,holdout_v2 (default: all)"
+    )
+    parser.add_argument(
+        "--rewriter", choices=FOLLOWUP_REWRITERS, default="none", help="none = sem reescrita, oracle = teto"
+    )
     parser.add_argument(
         "--hard-cases", action="store_true", help="outro produto, aparelhos, perguntas curtas e tickets"
     )
@@ -1349,6 +1557,13 @@ def main() -> None:
     hybrid = args.retrieval == "hybrid"
     if args.compare_retrieval:
         run_compare_retrieval()
+        return
+    if args.followup:
+        try:
+            splits = parse_followup_splits(args.splits)
+        except ValueError as error:
+            parser.error(str(error))
+        run_followups(args.rewriter, args.details, hybrid, splits=splits)
         return
     if args.hard_cases:
         run_hard_cases(hybrid, args.details)

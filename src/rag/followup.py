@@ -341,6 +341,14 @@ _NUMERIC_TOKEN = re.compile(r"^\d+(?:\.\d+)?$")
 _CODE_TOKEN = re.compile(r"^[a-z]+\d+[a-z0-9]*$")
 _ACRONYM = re.compile(r"\b[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]+)*\b")
 _STATE_WORDS = frozenset(["on", "off"])
+# Verbs that say nothing about the topic of an anchor ("Where should I put the router?" -> "router"). Used only to pick
+# the anchor's key terms, so the follow-up detection is not affected.
+_EMPTY_VERBS = frozenset(
+    ["put", "puts", "putting", "get", "gets", "getting", "make", "makes", "making", "try", "tries", "trying"]
+    + ["let", "lets", "keep", "keeps", "give", "gives", "see", "show", "tell", "say", "know", "find", "do", "doing"]
+)
+# Typed placeholders of the PII mask ([EMAIL], [CPF]...): never a topic term.
+_PII_PLACEHOLDER = re.compile(r"\[[A-Z][A-Z0-9_]*\]")
 _COLOURS = frozenset(["white", "amber", "red", "green", "blue", "orange", "yellow"])
 
 
@@ -457,9 +465,11 @@ def _topic(anchor: str, question: str) -> str:
     follow-up already has: "How do I update the firmware manually?" -> "update firmware manually"."""
     own = set(_content_words(words(_fold(question))))
     kept: list[str] = []
-    for match in re.finditer(r"[A-Za-z0-9][A-Za-z0-9.\-]*", anchor):
+    for match in re.finditer(r"[A-Za-z0-9][A-Za-z0-9.\-]*", _PII_PLACEHOLDER.sub(" ", anchor)):
         token = match.group(0)
         folded = _fold(token)
+        if folded in _EMPTY_VERBS:
+            continue
         keep_state = folded in _STATE_WORDS and kept  # "Internet LED off": the state is part of the topic
         if not keep_state and (folded in _NONCONTENT or folded in _AUXILIARIES or len(folded) < 2):
             continue
