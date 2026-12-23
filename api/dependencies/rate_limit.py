@@ -113,6 +113,9 @@ async def limit_chat_requests(request: Request) -> None:
     if wait > 0:
         retry_after = max(1, math.ceil(wait))
         logger.warning("rate limit exceeded path=%s retry_after=%ss", request.url.path, retry_after)
+        metrics = getattr(request.app.state, "metrics", None)
+        if metrics is not None:
+            metrics.rate_limited.inc()
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             f"Muitas requisições. Tente novamente em {retry_after} s.",

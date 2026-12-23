@@ -378,6 +378,8 @@ polyfactory==3.5.0
     # via litestar
 prettytable==3.19.0
     # via skops
+prometheus-client==0.27.0
+    # via support-copilot
 propcache==0.5.4
     # via
     #   aiohttp

@@ -28,6 +28,9 @@ from src.config import (
     VECTORSTORE_DIR,
 )
 from src.ml.prediction.predictor import TriagePredictor
+from src.observability.interactions import InteractionLog, interaction_log_from_env
+from src.observability.logging import configure_logging
+from src.observability.metrics import ChatMetrics
 from src.rag.generation.llm import describe, llm_from_env
 from src.rag.service import SupportChatService
 
@@ -63,6 +66,7 @@ def create_app(
     chat_rate_limit_per_minute: int = CHAT_RATE_LIMIT_PER_MINUTE,
     trusted_proxy_hops: int = CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS,
     clock: Callable[[], float] = time.monotonic,
+    interaction_log: InteractionLog | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -105,6 +109,11 @@ def create_app(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(details)}
         )
 
+    # Observability: own metrics registry per app; the anonymous interaction log is off unless INTERACTION_LOG_PATH is
+    # set (or a log is passed in). JSON logs with the request id go to stderr.
+    configure_logging()
+    app.state.metrics = ChatMetrics()
+    app.state.interaction_log = interaction_log if interaction_log is not None else interaction_log_from_env()
     app.state.chat_rate_limiter = SlidingWindowRateLimiter(chat_rate_limit_per_minute, clock=clock)
     app.state.trusted_proxy_hops = trusted_proxy_hops
     app.add_middleware(RequestContextMiddleware)
