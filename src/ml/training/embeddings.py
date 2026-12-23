@@ -5,22 +5,26 @@ instance of the process. Vectors are cached by text, so cross-validation (which 
 times over the same texts) embeds each ticket once.
 """
 
+import threading
+
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
 from src.config import EMBEDDING_MODEL
 
 _MODELS: dict[str, object] = {}
+_MODELS_LOCK = threading.Lock()
 _CACHE: dict[tuple[str, str], np.ndarray] = {}
 CACHE_LIMIT = 50_000  # texts kept in memory (about 75 MB at 384 floats); the API embeds one text per request
 
 
 def _model(name: str):
-    if name not in _MODELS:
-        from sentence_transformers import SentenceTransformer
+    with _MODELS_LOCK:  # two API threads must not load the weights twice on the first requests
+        if name not in _MODELS:
+            from sentence_transformers import SentenceTransformer
 
-        _MODELS[name] = SentenceTransformer(name, device="cpu")
-    return _MODELS[name]
+            _MODELS[name] = SentenceTransformer(name, device="cpu")
+        return _MODELS[name]
 
 
 class SentenceEmbedder(BaseEstimator, TransformerMixin):

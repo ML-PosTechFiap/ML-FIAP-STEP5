@@ -1,6 +1,7 @@
 """Hybrid routing of /chat: decides whether a question goes to the RAG or straight to a non-technical queue.
 
-The stage-1 classifier alone is weak (F1 macro 0.54 with TF-IDF alone) and often confuses Technical/Product/IT/Customer
+The stage-1 classifier alone is weak (F1 macro 0.54 with TF-IDF alone, 0.67 with the
+embedding SVM; README "Modelo") and often confuses Technical/Product/IT/Customer
 Service, so a clearly technical question ("How do I perform a factory reset on the router?") could be routed to
 Customer Service.
 A question goes to the RAG when ANY of these holds, checked in this order:

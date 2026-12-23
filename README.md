@@ -9,7 +9,7 @@ Tudo roda em **Docker** e foi desenhado para escalar na nuvem com proteção de 
 
 | Etapa | Entrega | Onde |
 |---|---|---|
-| 1 — Triagem, API e tracking | TF-IDF + LogisticRegression, MLflow local, FastAPI `/triage` | [Modelo e MLflow](#modelo-e-mlflow), [API](#api) |
+| 1 — Triagem, API e tracking | embeddings + SVM (campeão; antes TF-IDF + LogisticRegression), MLflow local, FastAPI `/triage` | [Modelo e MLflow](#modelo-e-mlflow), [API](#api) |
 | 2 — RAG e guardrails | `/chat` com LangChain, FAISS, Gemini e guardrails em camadas | [/chat](#chat--rag-sobre-o-manual-com-guardrails) |
 | 3 — Observabilidade e drift | Relatório HTML do Evidently e validação Pydantic | [Drift](#monitoramento-de-drift-evidently-ai) |
 | 4 — Docker, nuvem e governança | Dockerfile, compose, CI, arquitetura AWS e LGPD | [Docker](#docker), [Nuvem](#arquitetura-de-nuvem-aws), [LGPD](#privacy-by-design-lgpd) |
@@ -106,11 +106,12 @@ Os hiperparâmetros saíram de uma validação cruzada de 3 folds feita só no t
 2. As probabilidades são **calibradas** (sigmoide ou isotônica, a de menor ECE) **com essas probabilidades do treino**. O teste nunca ajusta nem escolhe o calibrador: só mede. ECE é o erro médio entre a confiança do modelo e o quanto ele acerta (0 é perfeito).
 3. As métricas do teste vêm do argmax das probabilidades calibradas, a mesma regra que o `/triage` usa.
 4. Há também a métrica **técnico x não técnico**: as 4 filas de suporte (Technical Support, IT Support, Product Support, Service Outages and Maintenance, `TECHNICAL_QUEUES`) contra as outras 6. F1 por classe e matriz de confusão vão como artefatos no MLflow (`evaluation/technical_*`).
-5. O **campeão só muda** se o F1 macro for maior ou igual ao de referência (`tfidf_logreg` medido na mesma execução) **e** a acurácia técnico x não técnico não cair. Entre os que passam, vale o maior F1 macro.
+5. **Viés de seleção:** o campeão é escolhido pelo F1 macro **no teste** (os 7 candidatos são comparados nas mesmas 2.385 linhas), então o F1 do teste do vencedor é ligeiramente otimista. A estimativa mais honesta é a **validação cruzada de 5 folds no treino: 0,594 ± 0,021** (contra 0,510 ± 0,020 do campeão anterior), que não usa o teste. Leia o ganho como "cerca de +8 p.p. na validação cruzada e +12 p.p. no teste", não só o número do teste.
+6. O **campeão só muda** se o F1 macro for maior ou igual ao de referência (`tfidf_logreg` medido na mesma execução) **e** a acurácia técnico x não técnico não cair. Entre os que passam, vale o maior F1 macro.
 
 ### Resultado no conjunto de teste (2.385 tickets)
 
-| Modelo | F1 macro | Acurácia | Técnico x não | CV 5 folds (F1 macro) | ECE antes → depois |
+| Modelo | F1 macro | Acurácia | Técnico x não | CV 5 folds (F1 macro) | ECE antes → depois (*) |
 |---|---:|---:|---:|---:|---:|
 | TF-IDF + LogisticRegression (C=30), campeão anterior | 0,5411 | 0,5564 | 0,7891 | 0,510 ± 0,020 | 0,026 → 0,027 |
 | TF-IDF + LinearSVC (C=2) | 0,5584 | 0,5614 | 0,7870 | 0,509 ± 0,025 | 0,109 → 0,043 |
@@ -126,7 +127,7 @@ Cada modelo é uma execução no experimento `support-ticket-triage`, com parâm
 
 ### Calibração e limiar do roteamento
 
-Antes da calibração o SVM era superconfiante (ECE 0,185); depois, 0,038 no teste. O limiar da "segunda fila técnica" do roteamento (`ROUTING_TOP2_MIN_PROBABILITY`) passou de 0,20 para **0,25**. Ele foi escolhido nas probabilidades calibradas fora do fold do **treino** (nunca no teste), pelo maior F1 da classe técnica: 0,864 em 0,20 e 0,8645 de 0,25 em diante, sem diferença acima disso, então vale o menor valor do platô. A grade completa está em `classifier.json` (`routing.grid`). Com as 65 perguntas do manual, o roteamento manda 65/65 ao RAG (eram 62/65 com o modelo anterior), e dos 11 chamados não técnicos 1 vai ao RAG (recusado pela barreira), 0 recebem resposta do manual e 10 são encaminhados (os mesmos números do modelo anterior).
+(*) A coluna "ECE antes" não é sempre o modelo cru: o `embedding_svc_rbf` já passa por uma sigmoide interna (`CalibratedClassifierCV`, necessária para o SVM produzir probabilidades) e, mesmo assim, ficou superconfiante (ECE 0,185 no teste); a calibração do projeto, ajustada nas probabilidades fora do fold do treino, o leva a 0,038. Ou seja, são duas calibrações em sequência, e o "antes" é o ECE depois da primeira. O limiar da "segunda fila técnica" do roteamento (`ROUTING_TOP2_MIN_PROBABILITY`) passou de 0,20 para **0,25**. Ele foi escolhido nas probabilidades calibradas **por cross-fit** no treino (nunca no teste): cada uma das 5 partes do treino é calibrada por uma curva ajustada só nas outras 4, de modo que o limiar não é escolhido nas mesmas linhas que ajustaram o calibrador final, pelo maior F1 da classe técnica: 0,8635 em 0,20 e 0,8639 a 0,8640 de 0,25 em diante (diferença de 0,0001, ruído). Com o cross-fit o máximo cai em 0,30 por 0,0001; como o platô é plano e `--routing` dá o mesmo resultado em 0,25 e 0,30 (manual 65/65, não técnicos 1 ao RAG), fica o menor valor do platô, 0,25. Antes do cross-fit (calibrador e limiar nas mesmas linhas) a grade também era plana a partir de 0,25. A grade completa está em `classifier.json` (`routing.grid`). Com as 65 perguntas do manual, o roteamento manda 65/65 ao RAG (eram 62/65 com o modelo anterior), e dos 11 chamados não técnicos 1 vai ao RAG (recusado pela barreira), 0 recebem resposta do manual e 10 são encaminhados (os mesmos números do modelo anterior).
 
 ### Análise de erro e o teto medido
 
@@ -396,7 +397,7 @@ Limitações: o respondedor offline não reescreve nem combina fatos; as respost
 
 #### Roteamento
 
-`--routing` (precisa do modelo de triagem treinado; use `MODEL_PATH=...` se ele estiver em outro lugar). Das 65 perguntas do manual, 62 (0,954) vão ao RAG (60 só com o classificador), e as 3 que não vão são as mesmas de antes; a correção por sinal de intenção não mudou nenhuma delas. Dos 11 chamados não técnicos, 1 vai ao RAG (e é recusado), 0 recebem resposta do manual e 10 são encaminhados (eram 5 no RAG e 2 respondidos). O comando também varre duas regras alternativas, contando as perguntas respondidas pelo RAG:
+`--routing` (precisa do modelo de triagem treinado; use `MODEL_PATH=...` se ele estiver em outro lugar). Das 65 perguntas do manual, 62 (0,954) vão ao RAG com o classificador TF-IDF (60 só com o classificador; com o classificador de embeddings e limiar 0,25 são 65/65, 1,000), e as 3 que não vão são as mesmas de antes; a correção por sinal de intenção não mudou nenhuma delas. Dos 11 chamados não técnicos, 1 vai ao RAG (e é recusado), 0 recebem resposta do manual e 10 são encaminhados (eram 5 no RAG e 2 respondidos). O comando também varre duas regras alternativas, contando as perguntas respondidas pelo RAG:
 
 | Regra | Limiar | Manual respondidas | Não técnicas respondidas |
 |---|---:|---:|---:|
@@ -522,7 +523,7 @@ O `Dockerfile` é multi-stage, com uv, e gera duas imagens a partir de um **clon
 
 **Por que treinar e indexar no build?**
 - **A API sobe pronta e sem rede para modelos.** O container funciona com `--network none` e com o sistema de arquivos **somente leitura** (`--read-only`), testado.
-- **A imagem fica reprodutível.** Ela depende só do repositório, do lock e do dataset público com semente fixa. No build do Docker, o campeão `embedding_svc_rbf` saiu com acurácia 0,6738 e F1 macro 0,6632; localmente, 0,6742 e 0,6658, uma diferença de bibliotecas numéricas (a execução local repetida deu números idênticos).
+- **A imagem fica reprodutível.** Ela depende só do repositório, do lock e do dataset público com semente fixa. No build do Docker, o campeão `embedding_svc_rbf` saiu com acurácia 0,6738 e F1 macro 0,6632; localmente, 0,6742 e 0,6658. A diferença (0,003, maior que a tolerância de 1e-3 entre execuções do mesmo ambiente) vem do ambiente da imagem: outra build das bibliotecas numéricas (BLAS) e dos pesos em ponto flutuante, que mudam os vetores de embedding na última casa e, com eles, as fronteiras do SVM. Não é aleatoriedade: no mesmo ambiente, duas execuções dão números idênticos (diferença 0,0). Também por isso o limiar escolhido no build pode cair em outro ponto do platô (0,30 contra 0,25), sem efeito nas métricas de roteamento.
 - **Rede só no build.** O build precisa de rede para o dataset (19 MB) e o modelo de embeddings (cerca de 90 MB).
 - **Alternativa em produção:** publicar o modelo e o índice versionados num bucket e baixar no início. Detalhes em [docs/cloud](docs/cloud/arquitetura-aws.md).
 

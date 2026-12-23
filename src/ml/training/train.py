@@ -108,6 +108,18 @@ def _routing_threshold(oof_proba, y_train, classes) -> dict:
     return {"chosen": best["threshold"], "grid": rows}
 
 
+def _crossfit_calibrated(oof, y_train, classes, method) -> np.ndarray:
+    """Calibrated probabilities for every train row from a calibrator that never saw that row (cross-fit): each
+    fold is calibrated by a curve fitted on the OTHER folds of the out-of-fold probabilities. The routing threshold
+    is chosen on these, not on the rows the final calibrator was fitted on."""
+    result = np.zeros_like(oof)
+    folds = StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=SEED + 1)
+    for fit_rows, held_rows in folds.split(oof, y_train):
+        curve = ProbabilityCalibrator(method).fit(oof[fit_rows], y_train[fit_rows], classes)
+        result[held_rows] = curve.transform(oof[held_rows])
+    return result
+
+
 def _slug(label: str) -> str:
     return label.lower().replace(" ", "_")
 
@@ -133,7 +145,7 @@ def _fit_candidate(name, pipeline, x_train, y_train, x_test, y_test, labels):
     calibrated_proba = calibrator.transform(raw_proba)
     predictions = classes[calibrated_proba.argmax(axis=1)]
     raw_predictions = classes[raw_proba.argmax(axis=1)]
-    oof_calibrated = calibrator.transform(oof)
+    oof_calibrated = _crossfit_calibrated(oof, y_array, classes, method)
     return {
         "name": name,
         "model": model,
