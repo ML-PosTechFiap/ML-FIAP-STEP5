@@ -1,11 +1,13 @@
 """Quality report of the RAG: one JSON (artifacts/quality/report.json) and a short Markdown summary, offline and
 deterministic (same code, same files, same JSON; only `generated_at` changes).
 
-Usage: uv run python -m src.rag.quality_report [--holdout FILE.json] [--out DIR]
+Usage: uv run python -m src.rag.quality_report [--holdout FILE.json | --no-holdout] [--out DIR]
+(the default holdout is data/eval/holdout90.json, versioned; a missing file is an error, and --no-holdout is
+recorded in the report as `skipped`, so the holdout is never dropped silently)
 
 What it measures, all through the production /chat service with the offline extractive answerer (no LLM, no network):
-- the 65 internal manual questions and, when given, an external question file (--holdout, the format of
-  `--questions` in src.rag.evaluation): answer_hit, hit@1, hit@k, MRR, refusals, with a bootstrap 95% interval;
+- the 65 internal manual questions and the holdout of 90 questions (data/eval/holdout90.json, or --holdout FILE;
+  the format of `--questions` in src.rag.evaluation): answer_hit, hit@1, hit@k, MRR, refusals, with a bootstrap 95% CI;
 - the follow-up set per split (data/eval/followup.json), with the "none" and "oracle" rewriters as floor and ceiling;
 - the hard cases (other products, devices, short questions, tickets of other teams);
 - the relevance-threshold sweep and the list of failures (id, category, reason).
@@ -17,6 +19,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -297,6 +300,8 @@ def hard_cases_block(service) -> tuple[dict, list]:
 
 
 def build_report(holdout: Path | None = None) -> dict:
+    if holdout is not None and not Path(holdout).is_file():  # fail before loading any model
+        raise FileNotFoundError(f"holdout file not found: {holdout} (use --no-holdout to skip it explicitly)")
     from src.config import (
         CHUNK_OVERLAP,
         CHUNK_SIZE,
@@ -331,7 +336,9 @@ def build_report(holdout: Path | None = None) -> dict:
             "n": len(internal),
         }
     ]
-    if holdout is not None and Path(holdout).exists():
+    if holdout is None:  # asked for explicitly (--no-holdout): say so in the report, never skip it silently
+        inputs.append({"name": "holdout90", "kind": "file", "file": None, "sha256": None, "n": 0, "skipped": True})
+    else:
         datasets["holdout90"] = load_question_file(Path(holdout))
         inputs.append(
             {
@@ -437,7 +444,10 @@ def to_markdown(report: dict) -> str:
         )
     lines += ["", "## Entradas", "", "| Nome | Arquivo | N | sha256 |", "|---|---|---|---|"]
     for item in report["inputs"]:
-        lines.append(f"| {item['name']} | {item['file']} | {item['n']} | `{item['sha256'][:16]}` |")
+        if item.get("skipped"):
+            lines.append(f"| {item['name']} | **IGNORADO** (--no-holdout) | 0 | - |")
+        else:
+            lines.append(f"| {item['name']} | {item['file']} | {item['n']} | `{item['sha256'][:16]}` |")
     lines += [
         "",
         f"## Falhas ({len(report['failures'])})",
@@ -463,10 +473,13 @@ def write_report(report: dict, out: Path) -> tuple[Path, Path]:
 def main() -> None:
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--holdout", type=Path, default=DEFAULT_HOLDOUT, help="external question file (optional)")
+    parser.add_argument("--holdout", type=Path, default=DEFAULT_HOLDOUT, help="question file (default: versioned)")
+    parser.add_argument("--no-holdout", action="store_true", help="skip the holdout; recorded in the report")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
-    report = build_report(args.holdout)
+    if args.no_holdout:
+        print("WARNING: holdout skipped (--no-holdout): no out-of-scope KPI, no threshold sweep", file=sys.stderr)
+    report = build_report(None if args.no_holdout else args.holdout)
     json_path, md_path = write_report(report, args.out)
     print(f"wrote {json_path} and {md_path}")
     for item in report["kpis"]:

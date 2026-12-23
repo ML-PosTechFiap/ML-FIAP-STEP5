@@ -152,3 +152,19 @@ def test_two_runs_give_the_same_json_but_for_the_timestamp_and_match_the_sample_
     assert shape(first) == shape({**sample, "is_sample": False}) or set(first) == set(sample)
     assert {item["name"] for item in first["inputs"]} >= {"internal65", "followup", "manual"}
     assert all(kpi_item["n"] > 0 for kpi_item in first["kpis"])
+
+
+def test_a_missing_holdout_is_an_error_and_skipping_it_is_recorded(tmp_path, monkeypatch):
+    with pytest.raises(FileNotFoundError, match="--no-holdout"):
+        qr.build_report(tmp_path / "nope.json")
+    sample = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    skipped = {"name": "holdout90", "kind": "file", "file": None, "sha256": None, "n": 0, "skipped": True}
+    sample["inputs"] = [skipped if item["name"] == "holdout90" else item for item in sample["inputs"]]
+    assert "IGNORADO" in qr.to_markdown(sample)
+
+
+def test_the_versioned_holdout_exists_and_is_the_default():
+    assert qr.DEFAULT_HOLDOUT == ROOT / "data" / "eval" / "holdout90.json"
+    questions = json.loads(qr.DEFAULT_HOLDOUT.read_text(encoding="utf-8"))
+    assert len(questions) == 90
+    assert {item["group"] for item in questions} == {"manual", "out_of_scope", "not_technical"}

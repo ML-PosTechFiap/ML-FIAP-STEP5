@@ -14,7 +14,7 @@ from src.rag.generation.prompt import ANSWER_PROMPT, NOT_FOUND_ANSWER, format_co
 from src.rag.retrieval.lexical import Bm25Index, reciprocal_rank_fusion
 from src.rag.retrieval.vectorstore import Hit
 from src.rag.service import SupportChatService
-from src.rag.text_units import split_units
+from src.rag.text_units import MAX_FRAGMENT_WORDS, split_units
 from tests.fakes import BagOfWordsEmbeddings, StubPredictor
 
 TECHNICAL = frozenset({"Technical Support", "IT Support", "Product Support", "Service Outages and Maintenance"})
@@ -61,6 +61,29 @@ def test_a_warning_and_a_short_fragment_stay_with_the_sentence_before_them():
     assert len(units) == 2
     assert units[0].text.startswith("During a firmware update") and "Do NOT turn off the router" in units[0].text
     assert units[1].text == "The current firmware version is shown on the Dashboard."
+
+
+def test_only_fragments_of_six_words_or_fewer_are_glued_to_the_sentence_before():
+    assert MAX_FRAGMENT_WORDS == 6
+    seven = "The Wi-Fi name is printed on the label."  # 8 words: a unit of its own
+    page = f"The router has two bands.\n{seven}\nUse the app to change it."  # 6 words: glued
+    assert [unit.text for unit in split_units(page)] == [
+        "The router has two bands.",
+        f"{seven} Use the app to change it.",
+    ]
+    # nothing before it: the first short sentence is kept, not lost
+    assert [unit.text for unit in split_units("Settings are kept.")] == ["Settings are kept."]
+    # two long sentences are never merged
+    long_page = (
+        "The router keeps all of your saved settings after it restarts. The restart takes about one full minute."
+    )
+    assert len(split_units(long_page)) == 2
+
+
+def test_the_first_short_sentence_of_a_page_is_kept_and_a_warning_never_opens_a_unit():
+    units = [unit.text for unit in split_units("Settings are kept. Do NOT unplug the router during the restart.")]
+    assert units == ["Settings are kept. Do NOT unplug the router during the restart."]
+    assert [unit.text for unit in split_units("Settings are kept.")] == ["Settings are kept."]
 
 
 def test_table_rows_are_units_and_the_header_row_is_dropped():
@@ -178,6 +201,16 @@ def test_everyday_words_map_to_the_manual_wording():
     assert stem("reboot") == stem("restart") == "restart"
     assert expand_query("Can I use my old charger?") == "Can I use my old charger? (power adapter)"
     assert expand_query("How do I factory reset?") == "How do I factory reset?"
+
+
+def test_old_spare_and_another_only_mean_a_different_one_in_front_of_a_charger_or_adapter():
+    assert stems("Can I use another power adapter?") == ["use", "different", "power", "adapter"]
+    assert stems("a spare phone charger") == ["different", "phone", "adapter"]
+    # everywhere else the words stay as they are (no false match with "different adapter")
+    assert stems("How do I update the old firmware?") == ["update", "old", "firmware"]
+    assert stems("Is there another way to log in?") == ["another", "way", "log"]
+    assert stems("Where is the spare key?") == ["spare", "key"]
+    assert stem("old") == "old" and stem("another") == "another"
 
 
 def test_table_questions_return_only_the_row_asked_for_with_its_page():

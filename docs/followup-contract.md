@@ -48,3 +48,21 @@ Teto medido com a reescrita perfeita (`--rewriter oracle`) e piso sem reescrita 
 - `dev` (27 casos): pode ser usado para ajustar regras.
 - `holdout` (26 casos): era cego, mas foi visto em revisão (as falhas foram listadas por id); trate como estimativa otimista e não ajuste nele.
 - `holdout_v2` (22 casos): escrito depois do ajuste, medido uma única vez com o código final, nunca usado para calibrar. É a estimativa sem vazamento.
+
+## Efeito de `stem()` e `SYNONYMS` no reescritor (PR #18)
+
+`src/rag/followup.py` usa `evidence.stem` para comparar as palavras de uma pergunta de seguimento com o vocabulário do
+manual. Em #18, `stem()` passou a aplicar `SYNONYMS` (`charger` → `adapter`, `reboot` → `restart`), então o reescritor
+mudou como efeito colateral (não foi ajuste específico de follow-up). Medido com `--rewriter followup`, antes (#17,
+f5ef12b) → depois (#18):
+
+| Split | N | antes | depois | teto (oráculo) depois |
+|---|---|---|---|---|
+| dev | 27 | 0,833 | 0,944 | 0,889 |
+| holdout | 26 | 0,722 | **0,722** (sem mudança) | 0,778 |
+| holdout_v2 | 22 | 0,600 | 0,667 | 0,933 |
+
+Atenção: 0,778 no `holdout` é o **oráculo** (teto), não o reescritor. Evidência errada em `out_of_scope` e `ambiguous`
+segue 0%. O `holdout_v2` foi medido de novo com código de resposta alterado; `holdout` e `holdout_v2` são conjuntos de
+regressão, não testes cegos. `old/spare/another` só viram "different" antes de `charger/adapter`; novas entradas em
+`SYNONYMS` exigem um teste negativo (`tests/unit/test_answering.py`).
