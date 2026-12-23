@@ -45,14 +45,14 @@ Cada linha é um JSON com `ts`, `level`, `logger`, `request_id`, `message` e cam
 
 O log fica **desligado por padrão**. Para ligar:
 
-    INTERACTION_LOG_PATH=artifacts/interactions.jsonl uv run uvicorn api.main:app
+    INTERACTION_LOG_PATH=artifacts/monitoring/interactions.jsonl uv run uvicorn api.main:app
 
 Cada linha (arquivo com permissão 0600) tem: `ts`, `request_id`, `status`, `reason`, `category`, `confidence`, `to_rag`, `routing_reason`, `best_score`, `evidence_score`, `chunks`, `pii_count`, `pii_types`, `char_count`, `word_count`, `uppercase_ratio`, `symbol_ratio`, `total_ms`, `stage_ms`, `llm`. Qualquer outra chave é descartada na escrita e na leitura. Falha de escrita nunca derruba o `/chat`.
 
 Rodar o job (precisa do grupo `monitoring`, que não vai nas imagens Docker; rode local ou no CI):
 
     uv sync --group monitoring
-    uv run python scripts/monitor_interactions.py --log artifacts/interactions.jsonl
+    uv run python scripts/monitor_interactions.py --log artifacts/monitoring/interactions.jsonl
 
 | Opção | Padrão | Função |
 |---|---|---|

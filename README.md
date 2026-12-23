@@ -474,7 +474,7 @@ As execuções ficam no MLflow, experimento `drift-monitoring`, com o HTML como 
 
 O `/chat` expõe métricas Prometheus em `GET /metrics` (latência por etapa, nº de trechos, score de evidência, recusas por motivo, contagem de PII mascarado), escreve logs JSON com `request_id` e pode gravar um log de interações **só com números e códigos** (`INTERACTION_LOG_PATH`). Um job gera o relatório Evidently dessas interações e registra no MLflow (experimento `interaction-monitoring`):
 
-    uv run python scripts/monitor_interactions.py --log artifacts/interactions.jsonl
+    uv run python scripts/monitor_interactions.py --log artifacts/monitoring/interactions.jsonl
 
 Nenhum texto de pergunta, resposta ou dado pessoal sai da requisição. Detalhes, tabela de métricas e como ler o relatório em [`docs/observabilidade.md`](docs/observabilidade.md).
 
