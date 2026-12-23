@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -142,3 +143,138 @@ def test_malformed_drift_summary_returns_503_with_hint(client, tmp_path, monkeyp
     response = client.get("/demo/drift/summary")
     assert response.status_code == 503
     assert "generate_drift_report" in response.json()["detail"]
+
+
+# --- /demo/quality: read-only view of artifacts/quality -------------------------------------------------------------
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "quality_report.sample.json"
+
+
+@pytest.fixture
+def quality_dir(tmp_path, monkeypatch):
+    folder = tmp_path / "quality"
+    folder.mkdir()
+    (tmp_path / "outside.json").write_text('{"kpis": [], "failures": []}', encoding="utf-8")
+    monkeypatch.setattr(demo, "QUALITY_DIR", folder)
+    return folder
+
+
+def test_quality_missing_report_is_404_with_clear_message(client, quality_dir):
+    response = client.get("/demo/quality")
+    assert response.status_code == 404
+    assert "quality_report" in response.json()["detail"]
+
+
+def test_quality_serves_report_without_personal_data(client, quality_dir):
+    report = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    report["failures"][0]["question"] = "Meu e-mail é ana@example.com, CPF 123.456.789-09, tel (11) 91234-5678"
+    (quality_dir / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    response = client.get("/demo/quality")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["previous"] is None
+    assert [kpi["id"] for kpi in body["report"]["kpis"]] == [kpi["id"] for kpi in report["kpis"]]
+    text = response.text
+    assert "ana@example.com" not in text and "123.456.789-09" not in text and "91234-5678" not in text
+    assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", text)
+
+
+def test_quality_includes_previous_when_present(client, quality_dir):
+    (quality_dir / "report.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    (quality_dir / "previous.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    body = client.get("/demo/quality").json()
+    assert body["previous"]["schema_version"] == body["report"]["schema_version"]
+
+
+def test_quality_invalid_json_is_503_and_bad_previous_is_ignored(client, quality_dir):
+    (quality_dir / "report.json").write_text("{not json", encoding="utf-8")
+    response = client.get("/demo/quality")
+    assert response.status_code == 503
+    assert "quality_report" not in response.json()["detail"]  # the 404 hint is not glued onto the 503
+    (quality_dir / "report.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    (quality_dir / "previous.json").write_text("[]", encoding="utf-8")
+    assert client.get("/demo/quality").json()["previous"] is None
+
+
+def _broken(mutate):
+    report = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    mutate(report)
+    return report
+
+
+BROKEN_REPORTS = {
+    "no schema_version": lambda r: r.pop("schema_version"),
+    "no threshold_sweep": lambda r: r.pop("threshold_sweep"),
+    "no inputs": lambda r: r.pop("inputs"),
+    "no generated_at": lambda r: r.pop("generated_at"),
+    "sweep rows not a list": lambda r: r["threshold_sweep"].update(rows="x"),
+    "kpi value is text": lambda r: r["kpis"][0].update(value="alto"),
+    "kpi status unknown": lambda r: r["kpis"][0].update(status="maybe"),
+    "kpi without label": lambda r: r["kpis"][0].pop("label"),
+    "input without sha256": lambda r: r["inputs"][0].pop("sha256"),
+    "failure without question": lambda r: r["failures"][0].pop("question"),
+    "failure page is text": lambda r: r["failures"][0].update(expected_page="5"),
+}
+
+
+@pytest.mark.parametrize("name", BROKEN_REPORTS)
+def test_quality_report_missing_part_of_the_schema_is_503(client, quality_dir, name):
+    report = _broken(BROKEN_REPORTS[name])
+    (quality_dir / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    assert client.get("/demo/quality").status_code == 503
+
+
+@pytest.mark.parametrize("name", BROKEN_REPORTS)
+def test_quality_previous_with_broken_schema_is_left_out_and_logged(client, quality_dir, caplog, name):
+    (quality_dir / "report.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    (quality_dir / "previous.json").write_text(json.dumps(_broken(BROKEN_REPORTS[name])), encoding="utf-8")
+    with caplog.at_level("WARNING", logger=demo.__name__):
+        response = client.get("/demo/quality")
+    assert response.status_code == 200 and response.json()["previous"] is None
+    assert "previous.json ignored" in caplog.text
+
+
+def test_quality_optional_sections_may_be_absent(client, quality_dir):
+    report = _broken(lambda r: [r.pop(key) for key in ("datasets", "followup", "hard_cases", "config", "seed")])
+    (quality_dir / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    assert client.get("/demo/quality").status_code == 200
+
+
+def test_quality_nullable_fields_are_accepted(client, quality_dir):
+    def nulls(report):
+        report["kpis"][0].update(ci95=None, target=None)
+        report["threshold_sweep"]["rows"][0]["correct_refusal"] = None
+        report["failures"][0]["expected_page"] = None
+
+    (quality_dir / "report.json").write_text(json.dumps(_broken(nulls)), encoding="utf-8")
+    assert client.get("/demo/quality").status_code == 200
+
+
+def test_quality_hashes_and_ids_are_not_masked_but_free_text_is(client, quality_dir):
+    digits = "12345678909"  # looks like a CPF; inside a hash or an id it is only digits
+    report = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    report["inputs"][0]["sha256"] = f"ab{digits}cd" + "0" * 51
+    report["failures"][0]["id"] = f"internal65:{digits}"
+    report["failures"][0]["question"] = f"meu CPF é {digits}"
+    (quality_dir / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    (quality_dir / "previous.json").write_text(json.dumps(report), encoding="utf-8")
+    body = client.get("/demo/quality").json()
+    for part in (body["report"], body["previous"]):
+        assert part["inputs"][0]["sha256"] == report["inputs"][0]["sha256"]
+        assert part["failures"][0]["id"] == f"internal65:{digits}"
+        assert digits not in part["failures"][0]["question"]
+
+
+def test_quality_has_safe_headers(client, quality_dir):
+    (quality_dir / "report.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    response = client.get("/demo/quality")
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    (quality_dir / "report.json").unlink()
+    missing = client.get("/demo/quality")
+    assert missing.status_code == 404 and missing.headers["cache-control"] == "no-store"
+
+
+def test_quality_takes_no_path_from_the_client(client, quality_dir):
+    assert client.get("/demo/quality/../outside.json").status_code in (404, 405)
+    assert client.get("/demo/quality?file=../outside.json").status_code == 404

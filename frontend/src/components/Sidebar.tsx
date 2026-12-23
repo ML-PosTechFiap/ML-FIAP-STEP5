@@ -1,15 +1,16 @@
-import { Activity, BookOpen, ExternalLink, Layers, LifeBuoy, MessageSquare, Search, SquarePen, Tags, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, ClipboardCheck, ExternalLink, Layers, LifeBuoy, MessageSquare, Search, SquarePen, Tags, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Health } from "../lib/api";
 import { pickFocusTarget } from "../lib/focus";
 
-export type Tab = "copilot" | "triage" | "drift" | "project";
+export type Tab = "copilot" | "triage" | "drift" | "quality" | "project";
 
 export const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "copilot", label: "Copilot", icon: MessageSquare },
   { id: "triage", label: "Triagem", icon: Tags },
   { id: "drift", label: "Observabilidade", icon: Activity },
+  { id: "quality", label: "Qualidade", icon: ClipboardCheck },
   { id: "project", label: "Projeto", icon: Layers },
 ];
 

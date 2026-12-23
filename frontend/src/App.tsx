@@ -5,6 +5,7 @@ import { api, type Health } from "./lib/api";
 import { d, gsap, useGSAP } from "./lib/motion";
 import { CopilotView } from "./views/CopilotView";
 import { DriftView } from "./views/DriftView";
+import { QualityView } from "./views/QualityView";
 import { ProjectView } from "./views/ProjectView";
 import { TriageView } from "./views/TriageView";
 
@@ -60,6 +61,11 @@ export default function App() {
           {tab === "drift" && (
             <Page>
               <DriftView />
+            </Page>
+          )}
+          {tab === "quality" && (
+            <Page>
+              <QualityView />
             </Page>
           )}
           {tab === "project" && (

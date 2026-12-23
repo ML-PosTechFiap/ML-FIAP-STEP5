@@ -6,17 +6,24 @@ static files produced by scripts/generate_drift_report.py and are served as they
 """
 
 import json
+import logging
 import re
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr, ValidationError
 
 from src.config import ROOT
+from src.guardrails.pii import mask_pii
 
 router = APIRouter(include_in_schema=False)
+log = logging.getLogger(__name__)
 
 DIST_DIR = ROOT / "frontend" / "dist"
 EVIDENTLY_DIR = ROOT / "artifacts" / "evidently"
+QUALITY_DIR = ROOT / "artifacts" / "quality"
+QUALITY_MAX_BYTES = 2_000_000
 REPORTS = {"degraded": "drift_report.html", "control": "drift_report_control.html"}
 ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2"}
 ASSET_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(js|css|woff2)$")  # Vite's hashed file names; no separators, no dots before
@@ -39,6 +46,7 @@ REPORT_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
+QUALITY_NOT_GENERATED = "Relatório de qualidade não gerado: rode python -m src.rag.quality_report."
 NOT_GENERATED = "Relatório de drift não gerado: rode scripts/generate_drift_report.py."
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>Front não compilado</title>
 <body style="font-family:system-ui;background:#05070d;color:#e6ebf5;padding:40px">
@@ -108,6 +116,121 @@ def _summary(summary: dict) -> dict:
         "control": part("control"),
         "reports": {key: (EVIDENTLY_DIR / name).is_file() for key, name in REPORTS.items()},
     }
+
+
+class _Kpi(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: StrictStr
+    dataset: StrictStr
+    label: StrictStr
+    value: float
+    n: StrictInt
+    ci95: tuple[float, float] | None = None
+    unit: StrictStr
+    target: dict | None = None
+    status: Literal["pass", "fail", "info"]
+
+
+class _Input(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    name: StrictStr
+    kind: StrictStr
+    file: StrictStr
+    sha256: StrictStr
+    n: StrictInt
+
+
+class _SweepRow(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    threshold: float
+    false_refusal: float
+    correct_refusal: float | None = None
+    n_in_scope: StrictInt
+    n_out_of_scope: StrictInt
+
+
+class _Sweep(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    dataset: StrictStr
+    current: float
+    rows: list[_SweepRow]
+
+
+class _Failure(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: StrictStr
+    dataset: StrictStr
+    category: StrictStr
+    question: StrictStr
+    reason: StrictStr
+    status: StrictStr
+    expected_page: StrictInt | None = None
+    detail: StrictStr
+
+
+class _QualityReport(BaseModel):
+    """What the Quality screen reads. Other sections of the file (datasets, followup, hard_cases...) pass through."""
+
+    model_config = ConfigDict(extra="allow")
+    schema_version: StrictStr
+    is_sample: StrictBool = False
+    generated_at: StrictStr
+    inputs: list[_Input]
+    kpis: list[_Kpi]
+    threshold_sweep: _Sweep
+    failures: list[_Failure]
+    failure_reasons: list[StrictStr]
+
+
+# Only these fields hold free text (a question typed by a person); hashes, ids and numbers must reach the screen intact.
+FREE_TEXT_FIELDS = {"question", "detail", "label"}
+
+
+def _scrub(value):
+    """Free-text fields go out masked (e-mail, CPF, phone...), even if a report was written by hand."""
+    if isinstance(value, list):
+        return [_scrub(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: mask_pii(item).text if key in FREE_TEXT_FIELDS and isinstance(item, str) else _scrub(item)
+            for key, item in value.items()
+        }
+    return value
+
+
+def _read_quality(name: str) -> dict | None:
+    """The report if the file exists, is small, is JSON and has the whole schema the screen needs; else None."""
+    # Fixed file names inside artifacts/quality: nothing from the client reaches the path.
+    path = QUALITY_DIR / name
+    if not path.is_file() or path.stat().st_size > QUALITY_MAX_BYTES:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        _QualityReport.model_validate(data)
+    except (OSError, ValueError, ValidationError) as error:  # ValidationError is a ValueError; listed for clarity
+        first = error.errors()[0] if isinstance(error, ValidationError) else None
+        where = ".".join(str(part) for part in first["loc"]) if first else type(error).__name__
+        log.warning("quality report %s ignored: invalid at %s", name, where)
+        return None
+    return data
+
+
+QUALITY_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+
+
+@router.get("/demo/quality")
+def quality_report() -> JSONResponse:
+    """Read-only: the last quality report (artifacts/quality/report.json) and, if present, the one before it
+    (previous.json), for the delta. No model, no LLM and no file outside that folder is touched. A report that does
+    not have the full schema is a 503; an invalid previous.json is only logged and left out."""
+    if not (QUALITY_DIR / "report.json").is_file():
+        raise HTTPException(404, QUALITY_NOT_GENERATED, headers=QUALITY_HEADERS)
+    report = _read_quality("report.json")
+    if report is None:
+        message = "Relatório de qualidade inválido ou incompleto: gere de novo."
+        raise HTTPException(503, message, headers=QUALITY_HEADERS)
+    previous = _read_quality("previous.json")
+    return JSONResponse({"report": _scrub(report), "previous": _scrub(previous)}, headers=QUALITY_HEADERS)
 
 
 @router.get("/demo/drift/{report}")
