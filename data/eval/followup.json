@@ -1,0 +1,1000 @@
+[
+ {
+  "id": "fu-01",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "How long does it take to restart after that?",
+  "oracle_question": "How long does the router take to restart after a factory reset?",
+  "expected_pages": [
+   10
+  ],
+  "expected_terms": [
+   "3 minutes"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-02",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "And will I lose my settings?",
+  "oracle_question": "Are my settings erased by a factory reset?",
+  "expected_pages": [
+   10
+  ],
+  "expected_terms": [
+   "erased"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-03",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. The Wi-Fi password must have between 8 and 63 characters. [page 6]"
+   }
+  ],
+  "question": "How many characters can it have?",
+  "oracle_question": "How many characters can the Wi-Fi password have?",
+  "expected_pages": [
+   6
+  ],
+  "expected_terms": [
+   "63"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-04",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. The Wi-Fi password must have between 8 and 63 characters. [page 6]"
+   }
+  ],
+  "question": "and the network name?",
+  "oracle_question": "How do I change the network name (SSID)?",
+  "expected_pages": [
+   6
+  ],
+  "expected_terms": [
+   "Settings > Wireless"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-05",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "What does a solid amber Internet LED mean?",
+    "answer": "WAN cable connected but no internet access. [page 11]"
+   }
+  ],
+  "question": "what should I do then?",
+  "oracle_question": "What should I do when the Internet LED is solid amber?",
+  "expected_pages": [
+   12
+  ],
+  "expected_terms": [
+   "restart the modem"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-06",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   }
+  ],
+  "question": "How long does it take?",
+  "oracle_question": "How long does a firmware update take?",
+  "expected_pages": [
+   9
+  ],
+  "expected_terms": [
+   "5 minutes"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-07",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   }
+  ],
+  "question": "and what if the power goes out during it?",
+  "oracle_question": "What happens if I disconnect the power during a firmware update?",
+  "expected_pages": [
+   9
+  ],
+  "expected_terms": [
+   "recovery"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-08",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "What is the speed of the 5 GHz band?",
+    "answer": "Up to 2402 Mbps. [page 6]"
+   }
+  ],
+  "question": "and the 2.4?",
+  "oracle_question": "What is the speed of the 2.4 GHz band?",
+  "expected_pages": [
+   6
+  ],
+  "expected_terms": [
+   "574"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-09",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I enable the guest network?",
+    "answer": "Enable it in Settings > Guest Network. [page 8]"
+   }
+  ],
+  "question": "How long can it stay active?",
+  "oracle_question": "How long can a guest network stay active?",
+  "expected_pages": [
+   8
+  ],
+  "expected_terms": [
+   "4 hours"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-10",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I enable remote management?",
+    "answer": "Settings > Administration > Remote Access, using port 8443. [page 7]"
+   }
+  ],
+  "question": "Which port does it use?",
+  "oracle_question": "Which port does remote management use?",
+  "expected_pages": [
+   7
+  ],
+  "expected_terms": [
+   "8443"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-11",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "Where is the WPS button?",
+    "answer": "On the side panel. [page 3]"
+   }
+  ],
+  "question": "How do I turn it off?",
+  "oracle_question": "How do I turn WPS off?",
+  "expected_pages": [
+   7
+  ],
+  "expected_terms": [
+   "Settings > Wireless > WPS"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-12",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "What does error E101 mean?",
+    "answer": "WAN cable not detected. [page 13]"
+   }
+  ],
+  "question": "And E102?",
+  "oracle_question": "What does error E102 mean?",
+  "expected_pages": [
+   13
+  ],
+  "expected_terms": [
+   "PPPoE"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-13",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How many LAN ports does the router have?",
+    "answer": "Four yellow 1 Gbps LAN ports. [page 3]"
+   }
+  ],
+  "question": "what about the USB one?",
+  "oracle_question": "What about the USB port of the router?",
+  "expected_pages": [
+   3
+  ],
+  "expected_terms": [
+   "USB 3.0"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-14",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "Can I connect a printer to the USB port?",
+    "answer": "Printers are not supported on the USB port. [page 3]"
+   }
+  ],
+  "question": "and a storage drive?",
+  "oracle_question": "Can I connect a storage drive to the USB port?",
+  "expected_pages": [
+   3
+  ],
+  "expected_terms": [
+   "4 TB"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-15",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "What is the default administrator password?",
+    "answer": "It is printed on the bottom label. [page 5]"
+   }
+  ],
+  "question": "can I keep it?",
+  "oracle_question": "Can I keep the default administrator password?",
+  "expected_pages": [
+   5
+  ],
+  "expected_terms": [
+   "new administrator password"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-16",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "and if I just want to reboot it?",
+  "oracle_question": "How do I just reboot the router?",
+  "expected_pages": [
+   10
+  ],
+  "expected_terms": [
+   "Settings are kept"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-17",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I add another router as a mesh node?",
+    "answer": "Press the WPS button on the main router and then on the new unit. [page 6]"
+   }
+  ],
+  "question": "how many can I have?",
+  "oracle_question": "How many mesh units can I have?",
+  "expected_pages": [
+   6
+  ],
+  "expected_terms": [
+   "three"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-18",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I set up parental controls?",
+    "answer": "Create a profile per family member in Settings > Parental Controls. [page 8]"
+   }
+  ],
+  "question": "can it block gambling sites?",
+  "oracle_question": "Can parental controls block gambling websites?",
+  "expected_pages": [
+   8
+  ],
+  "expected_terms": [
+   "gambling"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-19",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How long is the warranty?",
+    "answer": "The Orbitlink AX3000 has a 2-year limited warranty from the date of purchase. [page 15]"
+   }
+  ],
+  "question": "what is not covered by it?",
+  "oracle_question": "What is not covered by the warranty?",
+  "expected_pages": [
+   15
+  ],
+  "expected_terms": [
+   "liquids"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-20",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How long is the warranty?",
+    "answer": "The Orbitlink AX3000 has a 2-year limited warranty from the date of purchase. [page 15]"
+   }
+  ],
+  "question": "and how do I contact them?",
+  "oracle_question": "How do I contact support?",
+  "expected_pages": [
+   15
+  ],
+  "expected_terms": [
+   "Monday to Friday"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-21",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "What power adapter should I use?",
+    "answer": "Use only the 12 V / 2 A adapter supplied in the box. [page 2]"
+   }
+  ],
+  "question": "what happens if I use another one?",
+  "oracle_question": "What happens if I use a different power adapter?",
+  "expected_pages": [
+   2
+  ],
+  "expected_terms": [
+   "voids the warranty"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-22",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "Where should I put the router?",
+    "answer": "In a central, elevated and open location. [page 4]"
+   }
+  ],
+  "question": "can I mount it on the wall?",
+  "oracle_question": "Can I mount the router on the wall?",
+  "expected_pages": [
+   4
+  ],
+  "expected_terms": [
+   "two screws"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-23",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "What does the Power LED blinking amber mean?",
+    "answer": "Firmware update in progress. [page 11]"
+   }
+  ],
+  "question": "and blinking red?",
+  "oracle_question": "What does the Power LED blinking red mean?",
+  "expected_pages": [
+   11
+  ],
+  "expected_terms": [
+   "Recovery mode"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-24",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I enter recovery mode?",
+    "answer": "Hold the RESET button while turning the router on. [page 10]"
+   }
+  ],
+  "question": "what IP address do I need on my computer?",
+  "oracle_question": "Which IP address do I set on my computer to use recovery mode?",
+  "expected_pages": [
+   10
+  ],
+  "expected_terms": [
+   "192.168.50.10"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-25",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   },
+   {
+    "question": "What does the Internet LED off mean?",
+    "answer": "No cable in the WAN port. [page 11]"
+   }
+  ],
+  "question": "how do I fix that?",
+  "oracle_question": "How do I fix the Internet LED being off?",
+  "expected_pages": [
+   11,
+   12
+  ],
+  "expected_terms": [
+   "WAN port"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-26",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. The Wi-Fi password must have between 8 and 63 characters. [page 6]"
+   },
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   },
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "how long until it restarts?",
+  "oracle_question": "How long until the router restarts after a factory reset?",
+  "expected_pages": [
+   10
+  ],
+  "expected_terms": [
+   "3 minutes"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-27",
+  "kind": "rewrite",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   },
+   {
+    "question": "What is the capital of France?",
+    "answer": "Não encontrei esse assunto no manual. Reformule a pergunta ou fale com o suporte."
+   }
+  ],
+  "question": "how long until it restarts?",
+  "oracle_question": "How long until the router restarts after a factory reset?",
+  "expected_pages": [
+   10
+  ],
+  "expected_terms": [
+   "3 minutes"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-28",
+  "kind": "rewrite",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "What does error E301 mean?",
+    "answer": "Overheating protection activated. [page 13]"
+   }
+  ],
+  "question": "and what do I do about it?",
+  "oracle_question": "What do I do about error E301?",
+  "expected_pages": [
+   13
+  ],
+  "expected_terms": [
+   "ventilation"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-29",
+  "kind": "standalone",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "What is the maximum power draw of the router?",
+  "oracle_question": null,
+  "expected_pages": [
+   14
+  ],
+  "expected_terms": [
+   "18 W"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-30",
+  "kind": "standalone",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. The Wi-Fi password must have between 8 and 63 characters. [page 6]"
+   }
+  ],
+  "question": "How many devices can be connected at the same time?",
+  "oracle_question": null,
+  "expected_pages": [
+   14
+  ],
+  "expected_terms": [
+   "128"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-31",
+  "kind": "standalone",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   }
+  ],
+  "question": "What does error code E301 mean?",
+  "oracle_question": null,
+  "expected_pages": [
+   13
+  ],
+  "expected_terms": [
+   "Overheating"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-32",
+  "kind": "standalone",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I enable the guest network?",
+    "answer": "Enable it in Settings > Guest Network. [page 8]"
+   }
+  ],
+  "question": "How long is the warranty?",
+  "oracle_question": null,
+  "expected_pages": [
+   15
+  ],
+  "expected_terms": [
+   "2-year"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-33",
+  "kind": "standalone",
+  "split": "dev",
+  "history": [
+   {
+    "question": "What does error E101 mean?",
+    "answer": "WAN cable not detected. [page 13]"
+   }
+  ],
+  "question": "Where is the WPS button on the router?",
+  "oracle_question": null,
+  "expected_pages": [
+   3
+  ],
+  "expected_terms": [
+   "side"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-34",
+  "kind": "standalone",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "What does a solid amber Internet LED mean?",
+    "answer": "WAN cable connected but no internet access. [page 11]"
+   }
+  ],
+  "question": "How do I factory reset the router?",
+  "oracle_question": null,
+  "expected_pages": [
+   10
+  ],
+  "expected_terms": [
+   "paper clip"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-35",
+  "kind": "standalone",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "Does it support MU-MIMO?",
+  "oracle_question": null,
+  "expected_pages": [
+   14
+  ],
+  "expected_terms": [
+   "MU-MIMO"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-36",
+  "kind": "standalone",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How long is the warranty?",
+    "answer": "The Orbitlink AX3000 has a 2-year limited warranty from the date of purchase. [page 15]"
+   }
+  ],
+  "question": "What days and hours is support open?",
+  "oracle_question": null,
+  "expected_pages": [
+   15
+  ],
+  "expected_terms": [
+   "Monday to Friday"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-37",
+  "kind": "out_of_scope",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "and the recipe for chocolate cake?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-38",
+  "kind": "out_of_scope",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. The Wi-Fi password must have between 8 and 63 characters. [page 6]"
+   }
+  ],
+  "question": "what about the price of Bitcoin?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-39",
+  "kind": "out_of_scope",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   }
+  ],
+  "question": "and who won the last football World Cup?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-40",
+  "kind": "out_of_scope",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. The Wi-Fi password must have between 8 and 63 characters. [page 6]"
+   }
+  ],
+  "question": "and on the Netgear router?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-41",
+  "kind": "out_of_scope",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I enable the guest network?",
+    "answer": "Enable it in Settings > Guest Network. [page 8]"
+   }
+  ],
+  "question": "what about on my iPhone?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-42",
+  "kind": "out_of_scope",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How long is the warranty?",
+    "answer": "The Orbitlink AX3000 has a 2-year limited warranty from the date of purchase. [page 15]"
+   }
+  ],
+  "question": "and the warranty on my car?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-43",
+  "kind": "out_of_scope",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "and how do I change the oil in my car?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-44",
+  "kind": "near_domain",
+  "split": "dev",
+  "history": [
+   {
+    "question": "What is a mesh system?",
+    "answer": "Up to three units can be linked as a mesh system. [page 6]"
+   }
+  ],
+  "question": "and does it support Wi-Fi 7?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-45",
+  "kind": "near_domain",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I enable remote management?",
+    "answer": "Settings > Administration > Remote Access, using port 8443. [page 7]"
+   }
+  ],
+  "question": "and does it support IPv6?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-46",
+  "kind": "out_of_scope",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "What does a solid amber Internet LED mean?",
+    "answer": "WAN cable connected but no internet access. [page 11]"
+   }
+  ],
+  "question": "and what is the weather forecast for tomorrow?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-47",
+  "kind": "ambiguous",
+  "split": "dev",
+  "history": [],
+  "question": "and how long does it take?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-48",
+  "kind": "ambiguous",
+  "split": "holdout",
+  "history": [],
+  "question": "why?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-49",
+  "kind": "ambiguous",
+  "split": "dev",
+  "history": [
+   {
+    "question": "What is the capital of France?",
+    "answer": "Não encontrei esse assunto no manual. Reformule a pergunta ou fale com o suporte."
+   }
+  ],
+  "question": "how do I turn it off?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-50",
+  "kind": "ambiguous",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. The Wi-Fi password must have between 8 and 63 characters. [page 6]"
+   },
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   }
+  ],
+  "question": "what about the other one?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-51",
+  "kind": "ambiguous",
+  "split": "dev",
+  "history": [
+   {
+    "question": "How do I enable the guest network?",
+    "answer": "Enable it in Settings > Guest Network. [page 8]"
+   }
+  ],
+  "question": "and the second one?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-52",
+  "kind": "ambiguous",
+  "split": "holdout",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Press and hold the recessed RESET button with a paper clip for 10 seconds, until all LEDs blink white. The router restarts in about 3 minutes with the factory settings. [page 10]"
+   }
+  ],
+  "question": "ok, thanks",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-53",
+  "kind": "ambiguous",
+  "split": "dev",
+  "history": [],
+  "question": "and what about that?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ }
+]
