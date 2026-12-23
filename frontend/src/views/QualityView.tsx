@@ -3,6 +3,7 @@ import { Component, useEffect, useId, useState, type ReactNode } from "react";
 
 import { Badge, Card, Delta, SectionHeader, PageHeader } from "../components/ui";
 import { api, errorMessage, type ErrorBody, type QualityKpi, type QualityReport, type QualityResponse, type QualitySweepRow } from "../lib/api";
+import { ClassifierBlock } from "./ClassifierBlock";
 import { dec, pct, signed } from "../lib/labels";
 import {
   CATEGORY_TEXT,
@@ -298,6 +299,7 @@ export function QualityView() {
           <Ready data={load.data} />
         </Boundary>
       )}
+      <ClassifierBlock />
     </>
   );
 }

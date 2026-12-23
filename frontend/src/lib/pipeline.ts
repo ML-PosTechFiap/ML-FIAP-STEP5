@@ -23,7 +23,7 @@ export const STEPS: StepDef[] = [
   { id: "validation", title: "Validação", detail: "Pydantic · 1 a 1000 caracteres" },
   { id: "input", title: "Guardrail de entrada", detail: "Prompt injection e temas proibidos" },
   { id: "pii", title: "Privacidade (LGPD)", detail: "Mascara e-mail, CPF, cartão, telefone" },
-  { id: "triage", title: "Triagem", detail: "TF-IDF + LogReg registrado no MLflow" },
+  { id: "triage", title: "Triagem", detail: "Classificador champion registrado no MLflow" },
   { id: "routing", title: "Roteamento", detail: "Técnico vai ao RAG, o resto à fila" },
   { id: "rag", title: "Busca no manual", detail: "FAISS + BM25 e barreira de evidência" },
   { id: "llm", title: "LLM", detail: "Responde só com os trechos do PDF" },

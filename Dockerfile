@@ -106,6 +106,8 @@ COPY manuals ./manuals
 # Drift reports committed to git (scripts/generate_drift_report.py), shown by the /demo page
 COPY artifacts/evidently/drift_summary.json artifacts/evidently/drift_report.html artifacts/evidently/drift_report_control.html ./artifacts/evidently/
 COPY --from=artifacts /app/models ./models
+# Classifier report written by the training at build time (the "Classificador" block of /demo)
+COPY --from=artifacts /app/artifacts/quality/classifier.json ./artifacts/quality/classifier.json
 COPY --from=artifacts /app/.cache/huggingface ./.cache/huggingface
 COPY --from=frontend /frontend/dist ./frontend/dist
 

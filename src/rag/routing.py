@@ -1,7 +1,9 @@
 """Hybrid routing of /chat: decides whether a question goes to the RAG or straight to a non-technical queue.
 
-The stage-1 classifier alone is weak (F1 macro 0.54) and often confuses Technical/Product/IT/Customer Service, so a
-clearly technical question ("How do I perform a factory reset on the router?") could be routed to Customer Service.
+The stage-1 classifier alone is weak (F1 macro 0.54 with TF-IDF alone, 0.67 with the
+embedding SVM; README "Modelo") and often confuses Technical/Product/IT/Customer
+Service, so a clearly technical question ("How do I perform a factory reset on the router?") could be routed to
+Customer Service.
 A question goes to the RAG when ANY of these holds, checked in this order:
 
 1. classifier      — the predicted queue is technical;
@@ -29,7 +31,7 @@ from dataclasses import dataclass
 
 from src.ml.prediction.predictor import Prediction
 
-TOP2_MIN_PROBABILITY = float(os.getenv("ROUTING_TOP2_MIN_PROBABILITY", "0.20"))
+TOP2_MIN_PROBABILITY = float(os.getenv("ROUTING_TOP2_MIN_PROBABILITY", "0.25"))  # calibrated, see classifier.json
 MANUAL_MATCH_THRESHOLD = float(os.getenv("ROUTING_MANUAL_MATCH_THRESHOLD", "0.55"))
 INTENT_MAX_EVIDENCE = float(os.getenv("ROUTING_INTENT_MAX_EVIDENCE", "0.70"))
 

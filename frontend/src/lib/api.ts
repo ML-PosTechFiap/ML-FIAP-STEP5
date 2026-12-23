@@ -158,6 +158,46 @@ export interface QualityResponse {
   previous: QualityReport | null;
 }
 
+export interface ClassifierRow {
+  name: string;
+  f1_macro: number;
+  accuracy: number;
+  technical_accuracy: number;
+  cv_f1_macro_mean?: number;
+  cv_f1_macro_std?: number;
+  ece_before?: number;
+  ece_after?: number;
+  calibration_method?: string;
+}
+
+export interface ClassifierClass {
+  label: string;
+  technical?: boolean;
+  precision: number;
+  recall: number;
+  f1: number;
+  support: number;
+}
+
+export interface ClassifierReport {
+  schema_version: string;
+  generated_at: string;
+  n_train?: number;
+  n_test?: number;
+  baseline?: { name: string; f1_macro: number; technical_accuracy: number };
+  champion: ClassifierRow;
+  candidates: ClassifierRow[];
+  per_class: ClassifierClass[];
+  technical: { accuracy: number; f1_technical: number; f1_non_technical: number; confusion_matrix: number[][] };
+  routing?: { top2_min_probability: number };
+  near_duplicates?: { nearest_train_similarity: string; tickets: number; share: number; accuracy: number | null }[];
+}
+
+export interface ClassifierResponse {
+  report: ClassifierReport;
+  previous: ClassifierReport | null;
+}
+
 export interface ApiResult<T> {
   code: number;
   body: T | ErrorBody;
@@ -217,6 +257,7 @@ export const api = {
   triage: (text: string) => request<TriageResponse>("/triage", json({ text })),
   drift: () => request<DriftSummary>("/demo/drift/summary"),
   quality: () => request<QualityResponse>("/demo/quality"),
+  classifier: () => request<ClassifierResponse>("/demo/classifier"),
 };
 
 /** Human message of an error body ("Value error, " prefix of Pydantic removed). */

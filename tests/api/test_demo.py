@@ -294,3 +294,44 @@ def test_a_generated_report_and_its_rotated_previous_pass_the_endpoint(client, q
     body = response.json()
     assert body["report"]["generated_at"] == "2031-01-01T00:00:00Z"
     assert body["previous"]["generated_at"] == report["generated_at"]
+
+
+# --- /demo/classifier: read-only view of artifacts/quality/classifier.json -------------------------------------------
+
+CLASSIFIER_FIXTURE = Path(__file__).parents[1] / "fixtures" / "classifier_report.sample.json"
+
+
+def test_classifier_missing_report_is_404_with_clear_message(client, quality_dir):
+    response = client.get("/demo/classifier")
+    assert response.status_code == 404
+    assert "src.ml.training.train" in response.json()["detail"]
+
+
+def test_classifier_serves_report_and_previous(client, quality_dir):
+    text = CLASSIFIER_FIXTURE.read_text(encoding="utf-8")
+    (quality_dir / "classifier.json").write_text(text, encoding="utf-8")
+    body = client.get("/demo/classifier").json()
+    assert body["previous"] is None
+    assert body["report"]["champion"]["f1_macro"] > 0 and len(body["report"]["per_class"]) == 10
+    (quality_dir / "classifier_previous.json").write_text(text, encoding="utf-8")
+    response = client.get("/demo/classifier")
+    assert response.json()["previous"]["champion"]["name"] == body["report"]["champion"]["name"]
+    assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("part", ["champion", "candidates", "per_class", "technical"])
+def test_classifier_report_missing_part_is_503_and_bad_previous_is_left_out(client, quality_dir, part):
+    report = json.loads(CLASSIFIER_FIXTURE.read_text(encoding="utf-8"))
+    (quality_dir / "classifier.json").write_text(json.dumps(report), encoding="utf-8")
+    del report[part]
+    (quality_dir / "classifier_previous.json").write_text(json.dumps(report), encoding="utf-8")
+    assert client.get("/demo/classifier").json()["previous"] is None
+    (quality_dir / "classifier.json").write_text(json.dumps(report), encoding="utf-8")
+    assert client.get("/demo/classifier").status_code == 503
+
+
+def test_classifier_invalid_json_is_503(client, quality_dir):
+    (quality_dir / "classifier.json").write_text("{nope", encoding="utf-8")
+    response = client.get("/demo/classifier")
+    assert response.status_code == 503
+    assert "src.ml.training.train" not in response.json()["detail"]

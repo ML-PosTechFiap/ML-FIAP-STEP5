@@ -9,7 +9,7 @@ Tudo roda em **Docker** e foi desenhado para escalar na nuvem com proteção de 
 
 | Etapa | Entrega | Onde |
 |---|---|---|
-| 1 — Triagem, API e tracking | TF-IDF + LogisticRegression, MLflow local, FastAPI `/triage` | [Modelo e MLflow](#modelo-e-mlflow), [API](#api) |
+| 1 — Triagem, API e tracking | embeddings + SVM (campeão; antes TF-IDF + LogisticRegression), MLflow local, FastAPI `/triage` | [Modelo e MLflow](#modelo-e-mlflow), [API](#api) |
 | 2 — RAG e guardrails | `/chat` com LangChain, FAISS, Gemini e guardrails em camadas | [/chat](#chat--rag-sobre-o-manual-com-guardrails) |
 | 3 — Observabilidade e drift | Relatório HTML do Evidently e validação Pydantic | [Drift](#monitoramento-de-drift-evidently-ai) |
 | 4 — Docker, nuvem e governança | Dockerfile, compose, CI, arquitetura AWS e LGPD | [Docker](#docker), [Nuvem](#arquitetura-de-nuvem-aws), [LGPD](#privacy-by-design-lgpd) |
@@ -96,29 +96,57 @@ Usei 11.922 tickets em inglês e 10 filas (Technical Support, Product Support, B
 
 ## Modelo e MLflow
 
-Os candidatos são pipelines scikit-learn com TF-IDF de palavras (1–2 gramas, até 50 mil termos) e um classificador. A divisão é estratificada 80/20, com semente 42.
+Os candidatos são pipelines scikit-learn. Quatro usam TF-IDF de palavras (1–2 gramas, até 50 mil termos) com um classificador. Três usam os **embeddings locais do próprio RAG** (`all-MiniLM-L6-v2`, 384 números por texto, sem rede na execução): só embeddings + regressão logística, embeddings + TF-IDF + regressão logística, e embeddings + SVM com núcleo RBF. A divisão é estratificada 80/20, com semente 42 (9.537 tickets de treino, 2.385 de teste).
 
-Os hiperparâmetros saíram de uma validação cruzada de 3 folds feita só no treino (`src.ml.training.tune`, também registrada no MLflow).
+Os hiperparâmetros saíram de uma validação cruzada de 3 folds feita só no treino (`src.ml.training.tune`, também registrada no MLflow). Para o SVM com embeddings: `gamma=2`, `C=10` (F1 macro de 0,571; `C=30` dá o mesmo; `gamma` 1, 4 e 8 dão 0,554, 0,556 e 0,444).
 
-Resultado no conjunto de teste (2.385 tickets):
+### Como o campeão é escolhido
 
-| Modelo | Acurácia | F1 macro | F1 ponderado |
-|---|---:|---:|---:|
-| **TF-IDF + LogisticRegression (C=30)** ✅ | **0,5539** | **0,5432** | **0,5532** |
-| TF-IDF + LinearSVC calibrado (C=2) | 0,5560 | 0,5398 | 0,5498 |
-| TF-IDF + SGD modified-huber | 0,5363 | 0,5103 | 0,5356 |
-| TF-IDF + ComplementNB (linha de base) | 0,4713 | 0,3957 | 0,4529 |
+1. Cada candidato passa por uma **validação cruzada estratificada de 5 folds no treino** (média ± desvio do F1 macro) que também gera probabilidades "fora do fold".
+2. As probabilidades são **calibradas** (sigmoide ou isotônica, a de menor ECE) **com essas probabilidades do treino**. O teste nunca ajusta nem escolhe o calibrador: só mede. ECE é o erro médio entre a confiança do modelo e o quanto ele acerta (0 é perfeito).
+3. As métricas do teste vêm do argmax das probabilidades calibradas, a mesma regra que o `/triage` usa.
+4. Há também a métrica **técnico x não técnico**: as 4 filas de suporte (Technical Support, IT Support, Product Support, Service Outages and Maintenance, `TECHNICAL_QUEUES`) contra as outras 6. F1 por classe e matriz de confusão vão como artefatos no MLflow (`evaluation/technical_*`).
+5. **Viés de seleção:** o campeão é escolhido pelo F1 macro **no teste** (os 7 candidatos são comparados nas mesmas 2.385 linhas), então o F1 do teste do vencedor é ligeiramente otimista. A estimativa mais honesta é a **validação cruzada de 5 folds no treino: 0,594 ± 0,021** (contra 0,510 ± 0,020 do campeão anterior), que não usa o teste. Leia o ganho como "cerca de +8 p.p. na validação cruzada e +12 p.p. no teste", não só o número do teste.
+6. O **campeão só muda** se o F1 macro for maior ou igual ao de referência (`tfidf_logreg` medido na mesma execução) **e** a acurácia técnico x não técnico não cair. Entre os que passam, vale o maior F1 macro.
 
-Cada modelo é uma execução no experimento `support-ticket-triage`, com:
-- parâmetros;
-- métricas (inclusive F1 por classe);
-- matriz de confusão;
-- relatório por classe;
-- o modelo com assinatura.
+### Resultado no conjunto de teste (2.385 tickets)
 
-O melhor modelo pelo F1 macro vai para o **Model Registry** (`support-ticket-triage`, alias `champion`) e é exportado para `models/trained/triage_model.joblib`, que a API carrega uma vez ao iniciar.
+| Modelo | F1 macro | Acurácia | Técnico x não | CV 5 folds (F1 macro) | ECE antes → depois (*) |
+|---|---:|---:|---:|---:|---:|
+| TF-IDF + LogisticRegression (C=30), campeão anterior | 0,5411 | 0,5564 | 0,7891 | 0,510 ± 0,020 | 0,026 → 0,027 |
+| TF-IDF + LinearSVC (C=2) | 0,5584 | 0,5614 | 0,7870 | 0,509 ± 0,025 | 0,109 → 0,043 |
+| TF-IDF + SGD modified-huber | 0,5484 | 0,5530 | 0,7870 | 0,489 ± 0,023 | 0,097 → 0,063 |
+| TF-IDF + ComplementNB (linha de base) | 0,4648 | 0,5073 | 0,7442 | 0,405 ± 0,029 | 0,223 → 0,033 |
+| Embeddings + LogisticRegression | 0,3071 | 0,4113 | 0,7216 | 0,283 ± 0,011 | 0,128 → 0,024 |
+| Embeddings + TF-IDF + LogisticRegression | 0,5500 | 0,5597 | 0,7908 | 0,513 ± 0,020 | 0,056 → 0,019 |
+| **Embeddings + SVM RBF (C=10, gamma=2)** ✅ | **0,6658** | **0,6742** | **0,8423** | 0,594 ± 0,021 | 0,185 → 0,038 |
 
-Por classe, o desempenho vai de F1 0,79 (Billing and Payments) a 0,43 (Sales and Pre-Sales). As filas de suporte (Technical, Product, IT e Customer Service) se confundem entre si, o que é esperado nesses dados sintéticos com rótulos sobrepostos.
+O `tfidf_logreg` sem calibrar, que é o modelo que estava em produção, tinha F1 macro 0,5432 e acurácia 0,5539 (a calibração isotônica o deixa em 0,5411). O campeão novo ganha **+12,3 p.p. de F1 macro** e **+5,3 p.p. de acerto técnico x não técnico** sobre o campeão anterior, a meta de F1 macro de 0,60 foi atingida, e a validação cruzada concorda com a direção (0,594 contra 0,510), com desvios de cerca de 0,02.
+
+Cada modelo é uma execução no experimento `support-ticket-triage`, com parâmetros, métricas (inclusive F1 por classe e antes/depois da calibração), matriz de confusão, relatório por classe, métricas técnico x não técnico, curva de confiabilidade e o modelo com assinatura. O campeão vai para o **Model Registry** (alias `champion`) e é exportado para `models/trained/triage_model.joblib`, que a API carrega uma vez ao iniciar. O relatório que a tela **Qualidade** do `/demo` lê (bloco "Classificador", com F1 macro, técnico x não técnico, tabela por fila e comparação com o relatório anterior) é `artifacts/quality/classifier.json`, gerado pelo treino; o anterior fica em `classifier_previous.json`.
+
+### Calibração e limiar do roteamento
+
+(*) A coluna "ECE antes" não é sempre o modelo cru: o `embedding_svc_rbf` já passa por uma sigmoide interna (`CalibratedClassifierCV`, necessária para o SVM produzir probabilidades) e, mesmo assim, ficou superconfiante (ECE 0,185 no teste); a calibração do projeto, ajustada nas probabilidades fora do fold do treino, o leva a 0,038. Ou seja, são duas calibrações em sequência, e o "antes" é o ECE depois da primeira. O limiar da "segunda fila técnica" do roteamento (`ROUTING_TOP2_MIN_PROBABILITY`) passou de 0,20 para **0,25**. Ele foi escolhido nas probabilidades calibradas **por cross-fit** no treino (nunca no teste): cada uma das 5 partes do treino é calibrada por uma curva ajustada só nas outras 4, de modo que o limiar não é escolhido nas mesmas linhas que ajustaram o calibrador final, pelo maior F1 da classe técnica: 0,8635 em 0,20 e 0,8639 a 0,8640 de 0,25 em diante (diferença de 0,0001, ruído). Com o cross-fit o máximo cai em 0,30 por 0,0001; como o platô é plano e `--routing` dá o mesmo resultado em 0,25 e 0,30 (manual 65/65, não técnicos 1 ao RAG), fica o menor valor do platô, 0,25. Antes do cross-fit (calibrador e limiar nas mesmas linhas) a grade também era plana a partir de 0,25. A grade completa está em `classifier.json` (`routing.grid`). Com as 65 perguntas do manual, o roteamento manda 65/65 ao RAG (eram 62/65 com o modelo anterior), e dos 11 chamados não técnicos 1 vai ao RAG (recusado pela barreira), 0 recebem resposta do manual e 10 são encaminhados (os mesmos números do modelo anterior).
+
+### Análise de erro e o teto medido
+
+- **Por fila (F1 no teste):** de 0,85 (Billing and Payments) a 0,57 (Sales and Pre-Sales). Customer Service (0,61), IT Support (0,60) e Product Support (0,64) ainda se confundem entre si: rótulos sobrepostos nesses dados.
+- **Revocação baixa em filas pequenas:** General Inquiry (0,50), Sales (0,50), Returns (0,53) e IT Support (0,53) têm precisão bem maior que revocação; o modelo acerta menos do que encontra nelas.
+- **Parte do ganho é de chamados repetidos entre treino e teste.** Para cada chamado de teste medimos a similaridade (cosseno dos embeddings) com o chamado de treino mais próximo. Acurácia exata da fila do campeão:
+
+| Mais parecido no treino | Chamados de teste | Acurácia |
+|---|---:|---:|
+| similaridade ≥ 0,95 | 788 (33%) | 0,959 |
+| 0,85 a 0,95 | 968 (41%) | 0,614 |
+| < 0,85 | 629 (26%) | 0,410 |
+
+  Ou seja, onde o chamado não tem parecido próximo no treino (similaridade < 0,85) a acurácia exata das 10 filas é 41%, contra 96% nos que têm um quase idêntico (um terço do teste). O SVM com `gamma` alto aproveita bem esses quase idênticos. O 0,666 de F1 macro é, portanto, o valor medido **neste split**; em chamados realmente novos o esperado fica abaixo disso. Não medimos um conjunto externo.
+- **Teto:** o que se mediu foi um teto prático deste dataset sintético: modelos lineares com palavras ficam em 0,54 a 0,56, e só o SVM com embeddings passou de 0,60. Não medimos o teto teórico (por exemplo, a taxa de rótulos contraditórios para textos iguais).
+
+### Custo em latência
+
+O embedding roda na CPU a cada chamado. Medido com o `TestClient` sobre a API real (370 requisições após 30 de aquecimento, `/triage`): o `tfidf_logreg` ficou com p50 1,8 ms e p95 4,3 a 5,7 ms (duas rodadas); o SVM com embeddings, p50 9,1 a 9,8 ms e **p95 14,1 a 17,3 ms (duas rodadas), cerca de 3 vezes maior**. A fração do embedding é ~5 ms; o SVM, ~1,5 ms. Em termos absolutos são ~10 ms a mais por chamado, mas é mais que o dobro, e isso não foi escondido: está no PR como decisão a tomar. Se a latência pesar mais que a qualidade, treinar só com `--models tfidf_logreg,tfidf_linearsvc,tfidf_complementnb,tfidf_sgd_modhuber` mantém um campeão TF-IDF.
 
 ## API
 
@@ -198,17 +226,17 @@ A resposta sempre traz a categoria e a confiança.
 
 ### Roteamento híbrido
 
-O classificador da etapa 1 é fraco (F1 macro de 0,54) e confunde filas técnicas com Customer Service. Por isso, a pergunta vai para o RAG se acontecer qualquer uma das três condições, nesta ordem:
+O classificador da etapa 1 era fraco (F1 macro de 0,54 com TF-IDF; hoje 0,67 com embeddings, seção Modelo e MLflow) e confunde filas técnicas com Customer Service. Por isso, a pergunta vai para o RAG se acontecer qualquer uma das três condições, nesta ordem:
 
 1. **`classifier`:** a fila prevista é técnica.
-2. **`classifier_top2`:** uma fila técnica é a 2ª mais provável, com probabilidade de pelo menos 0,20.
+2. **`classifier_top2`:** uma fila técnica é a 2ª mais provável, com probabilidade calibrada de pelo menos 0,25.
 3. **`manual_match`:** o melhor trecho do manual tem similaridade de pelo menos 0,55.
 
 Se nenhuma valer, o chamado é encaminhado (`not_technical`). A resposta traz `routing.reason` e `routing.best_score`, e mantém a categoria prevista.
 
 Há uma correção depois das três regras (`routing.reason` continua `not_technical`): quando o RAG foi escolhido só pelos sinais fracos do classificador (regras 1 ou 2), o texto usa palavras de uma equipe que o manual não cobre (cobrança: *invoice, refund, card declined, renewal*; vendas: *quote, discount, bulk, 40 units*; RH: *vacation, payroll, bank details*; entrega: *delivery, never arrived*; trocas: *return label, exchange*) e nenhuma frase do manual combina forte com a pergunta (evidência abaixo de 0,70, `ROUTING_INTENT_MAX_EVIDENCE`), o chamado vai para essa equipe, em vez de receber "não encontrei no manual". A `category` da resposta continua sendo a fila prevista pelo classificador; a equipe de destino aparece só no texto da mensagem (por exemplo, "Encaminhamos o chamado para a equipe financeira"). A correção só troca uma ida ao RAG por um encaminhamento: nunca manda ao RAG uma pergunta que as regras 1 a 3 teriam encaminhado, e uma frase do manual com evidência forte ("What is the warranty?") mantém a pergunta no RAG. As palavras são em inglês, como o manual.
 
-Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow `rag-eval`). Com as 65 perguntas do manual, as que vão ao RAG passaram de 60/65 (classificador sozinho) para 62/65. As 3 que continuam encaminhadas ao time errado (linhas do grupo `manual` com `rag_after` falso na saída desse comando) são "How long am I locked out after typing the admin password wrong several times?", "Can I block gambling websites on the router?" e "How much RAM does the router have?". Com o conjunto antigo, de 21 perguntas, eram 20/21 e 21/21. A pergunta da demo ("How do I perform a factory reset on the router?", prevista como Customer Service) passou a ir ao RAG. Dos 11 chamados não técnicos, o classificador põe 5 numa fila técnica; com a correção por sinal de intenção, só 1 dos 11 vai ao RAG (e é recusado pela barreira), 0 recebem resposta do manual (eram 2) e 10 são encaminhados a uma equipe. Os limiares podem ser trocados por `ROUTING_TOP2_MIN_PROBABILITY`, `ROUTING_MANUAL_MATCH_THRESHOLD` e `ROUTING_INTENT_MAX_EVIDENCE`.
+Limiares calibrados com `uv run python -m src.rag.evaluation --routing` (MLflow `rag-eval`). Com as 65 perguntas do manual, as que vão ao RAG passaram de 60/65 (classificador sozinho) para 62/65. As 3 que continuam encaminhadas ao time errado (linhas do grupo `manual` com `rag_after` falso na saída desse comando) são "How long am I locked out after typing the admin password wrong several times?", "Can I block gambling websites on the router?" e "How much RAM does the router have?". Com o conjunto antigo, de 21 perguntas, eram 20/21 e 21/21. A pergunta da demo ("How do I perform a factory reset on the router?", prevista como Customer Service) passou a ir ao RAG. Com o classificador de embeddings (limiar 0,25), são 65/65 e os 11 chamados não técnicos seguem 1 ao RAG, 0 respondidos pelo manual e 10 encaminhados; o texto desta seção descreve a medição com o TF-IDF. Dos 11 chamados não técnicos, o classificador TF-IDF punha 5 numa fila técnica; com a correção por sinal de intenção, só 1 dos 11 vai ao RAG (e é recusado pela barreira), 0 recebem resposta do manual (eram 2) e 10 são encaminhados a uma equipe. Os limiares podem ser trocados por `ROUTING_TOP2_MIN_PROBABILITY`, `ROUTING_MANUAL_MATCH_THRESHOLD` e `ROUTING_INTENT_MAX_EVIDENCE`.
 
 ### Guardrails (`src/guardrails`)
 
@@ -369,7 +397,7 @@ Limitações: o respondedor offline não reescreve nem combina fatos; as respost
 
 #### Roteamento
 
-`--routing` (precisa do modelo de triagem treinado; use `MODEL_PATH=...` se ele estiver em outro lugar). Das 65 perguntas do manual, 62 (0,954) vão ao RAG (60 só com o classificador), e as 3 que não vão são as mesmas de antes; a correção por sinal de intenção não mudou nenhuma delas. Dos 11 chamados não técnicos, 1 vai ao RAG (e é recusado), 0 recebem resposta do manual e 10 são encaminhados (eram 5 no RAG e 2 respondidos). O comando também varre duas regras alternativas, contando as perguntas respondidas pelo RAG:
+`--routing` (precisa do modelo de triagem treinado; use `MODEL_PATH=...` se ele estiver em outro lugar). Das 65 perguntas do manual, 62 (0,954) vão ao RAG com o classificador TF-IDF (60 só com o classificador; com o classificador de embeddings e limiar 0,25 são 65/65, 1,000), e as 3 que não vão são as mesmas de antes; a correção por sinal de intenção não mudou nenhuma delas. Dos 11 chamados não técnicos, 1 vai ao RAG (e é recusado), 0 recebem resposta do manual e 10 são encaminhados (eram 5 no RAG e 2 respondidos). O comando também varre duas regras alternativas, contando as perguntas respondidas pelo RAG:
 
 | Regra | Limiar | Manual respondidas | Não técnicas respondidas |
 |---|---:|---:|---:|
@@ -495,7 +523,7 @@ O `Dockerfile` é multi-stage, com uv, e gera duas imagens a partir de um **clon
 
 **Por que treinar e indexar no build?**
 - **A API sobe pronta e sem rede para modelos.** O container funciona com `--network none` e com o sistema de arquivos **somente leitura** (`--read-only`), testado.
-- **A imagem fica reprodutível.** Ela depende só do repositório, do lock e do dataset público com semente fixa. No build, a acurácia foi 0,5539 e o F1 macro 0,5436; localmente, o F1 foi 0,5432, uma diferença de bibliotecas numéricas.
+- **A imagem fica reprodutível.** Ela depende só do repositório, do lock e do dataset público com semente fixa. No build do Docker, o campeão `embedding_svc_rbf` saiu com acurácia 0,6738 e F1 macro 0,6632; localmente, 0,6742 e 0,6658. A diferença (0,003, maior que a tolerância de 1e-3 entre execuções do mesmo ambiente) vem do ambiente da imagem: outra build das bibliotecas numéricas (BLAS) e dos pesos em ponto flutuante, que mudam os vetores de embedding na última casa e, com eles, as fronteiras do SVM. Não é aleatoriedade: no mesmo ambiente, duas execuções dão números idênticos (diferença 0,0). Também por isso o limiar escolhido no build pode cair em outro ponto do platô (0,30 contra 0,25), sem efeito nas métricas de roteamento.
 - **Rede só no build.** O build precisa de rede para o dataset (19 MB) e o modelo de embeddings (cerca de 90 MB).
 - **Alternativa em produção:** publicar o modelo e o índice versionados num bucket e baixar no início. Detalhes em [docs/cloud](docs/cloud/arquitetura-aws.md).
 

@@ -17,9 +17,24 @@ const previous: QualityReport = {
   kpis: report.kpis.map((kpi) => (kpi.id === "answer_hit" ? { ...kpi, value: kpi.value - 0.05 } : kpi.id === "false_refusal" ? { ...kpi, value: kpi.value + 0.02 } : kpi)),
 };
 
+// The classifier block has its own endpoint (ClassifierBlock.test.tsx covers it): here it answers "not generated".
 function respond(code: number, body: unknown) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: code })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      String(url).includes("/demo/classifier")
+        ? new Response(JSON.stringify({ detail: "Relatório do classificador não gerado." }), { status: 404 })
+        : new Response(JSON.stringify(body), { status: code }),
+    ),
+  );
 }
+
+// Roles of the quality part only: the "Classificador" block is a <section> of its own with its own status/alert.
+const own = (role: "status" | "alert") => {
+  const found = screen.getAllByRole(role).filter((element) => !element.closest("[aria-labelledby=classifier-title]"));
+  expect(found).toHaveLength(1);
+  return found[0];
+};
 
 beforeEach(() => vi.unstubAllGlobals());
 afterEach(cleanup);
@@ -48,13 +63,13 @@ describe("QualityView", () => {
   it("shows a loading state, then KPIs with N, the chart, the delta, the date and the hash warning", async () => {
     respond(200, { report, previous });
     render(<QualityView />);
-    expect(screen.getByRole("status").textContent).toMatch(/Carregando/);
+    expect(own("status").textContent).toMatch(/Carregando/);
     const kpis = await screen.findByRole("list", { name: "Indicadores" });
     expect(within(kpis).getAllByRole("listitem")).toHaveLength(report.kpis.length);
     expect(within(kpis).getAllByText(/N = \d+/).length).toBe(report.kpis.length);
     expect(within(kpis).getByText(/\+5,0 p\.p\./)).toBeTruthy();
     expect(screen.getByRole("img", { name: /Recusas por limiar/ })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toMatch(/hash de .* mudou/);
+    expect(own("alert").textContent).toMatch(/hash de .* mudou/);
     expect(screen.getByText(/Relatório de exemplo/)).toBeTruthy();
     expect(document.querySelectorAll("time").length).toBe(2);
   });
@@ -96,14 +111,14 @@ describe("QualityView", () => {
     respond(404, { detail: "Relatório de qualidade não gerado: rode python -m src.rag.quality_report." });
     render(<QualityView />);
     expect(await screen.findByText("Ainda não há relatório")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toMatch(/quality_report/);
+    expect(own("status").textContent).toMatch(/quality_report/);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows an alert when the API fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("down"))));
     render(<QualityView />);
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Não foi possível falar com a API/));
+    await waitFor(() => expect(own("alert").textContent).toMatch(/Não foi possível falar com a API/));
   });
 
   it("shows an empty state when there are no failures", async () => {
@@ -146,7 +161,7 @@ describe("QualityView", () => {
     respond(200, { report, previous: null });
     render(<QualityView />);
     await screen.findByRole("list", { name: "Indicadores" });
-    const regions = screen.getAllByRole("region");
+    const regions = screen.getAllByRole("region").filter((element) => !element.closest("[aria-labelledby=classifier-title]"));
     expect(regions).toHaveLength(2);
     for (const region of regions) {
       expect(region.getAttribute("tabindex")).toBe("0");
