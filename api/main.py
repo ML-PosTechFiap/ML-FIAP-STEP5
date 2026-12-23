@@ -1,6 +1,7 @@
 """FastAPI application of the Support Copilot. Run: uv run uvicorn api.main:app --reload  (Swagger at /docs)."""
 
 import logging
+import os
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -67,6 +68,7 @@ def create_app(
     trusted_proxy_hops: int = CHAT_RATE_LIMIT_TRUSTED_PROXY_HOPS,
     clock: Callable[[], float] = time.monotonic,
     interaction_log: InteractionLog | None = None,
+    metrics_token: str | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -116,6 +118,8 @@ def create_app(
     app.state.interaction_log = interaction_log if interaction_log is not None else interaction_log_from_env()
     app.state.chat_rate_limiter = SlidingWindowRateLimiter(chat_rate_limit_per_minute, clock=clock)
     app.state.trusted_proxy_hops = trusted_proxy_hops
+    # Optional Bearer token for GET /metrics. Empty (the default) leaves /metrics open, as before.
+    app.state.metrics_token = (metrics_token if metrics_token is not None else os.getenv("METRICS_TOKEN", "")).strip()
     app.add_middleware(RequestContextMiddleware)
     for router in ROUTERS:
         app.include_router(router)

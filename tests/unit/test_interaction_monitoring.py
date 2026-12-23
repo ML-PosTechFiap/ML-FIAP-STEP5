@@ -180,3 +180,12 @@ def test_script_refuses_too_few_interactions(tmp_path, monkeypatch):
 
 def test_frame_is_a_dataframe(frames):
     assert isinstance(frames, pd.DataFrame) and frames["status"].isin(["answered", "out_of_scope"]).all()
+
+
+def test_reader_skips_vote_lines(tmp_path):
+    path = tmp_path / "log.jsonl"
+    vote = {"ts": "2026-01-01T00:00:00+00:00", "request_id": "r1", "feedback_vote": "up", "category": "network"}
+    path.write_text(json.dumps(vote) + "\n")
+    loaded = load_interactions(path)
+    assert len(loaded.frame) == 0 and loaded.skipped_lines == 0
+    assert "feedback_vote" not in loaded.frame.columns and "feedback_reason" not in loaded.frame.columns

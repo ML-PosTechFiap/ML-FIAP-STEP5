@@ -24,6 +24,7 @@ Formato texto do Prometheus. O registro é por aplicação, então cada `create_
 | `copilot_chat_request_seconds` | histograma | | Latência total do `/chat` |
 | `copilot_chat_retrieved_chunks` | histograma | | Quantos trechos o retrieval devolveu |
 | `copilot_chat_evidence_score` | histograma | | Score de evidência (melhor trecho). Queda sustentada indica perguntas fora do manual ou índice defasado |
+| `feedback_total` | contador | `vote` (`up`, `down`) | Votos 👍/👎 nas respostas (primeiro voto por `request_id`). Sem rótulo de usuário, pergunta ou motivo |
 | `copilot_rag_ready`, `copilot_llm_configured`, `copilot_triage_model_loaded`, `copilot_manual_chunks` | gauge | | Prontidão, atualizada a cada scrape |
 
 Exemplos de consulta (PromQL):
@@ -32,7 +33,19 @@ Exemplos de consulta (PromQL):
     sum by (reason) (rate(copilot_chat_refusals_total[1h]))
     sum(rate(copilot_chat_requests_total{status="out_of_scope"}[1h])) / sum(rate(copilot_chat_requests_total[1h]))
 
+    sum(increase(feedback_total{vote="down"}[1d])) / sum(increase(feedback_total[1d]))
+
 **Exposição:** `/metrics` não tem rate limit e não aparece no Swagger. Exponha só na rede interna (scrape do Prometheus/ADOT na VPC), nunca pelo WAF/ALB público.
+
+**Token opcional (`METRICS_TOKEN`).** Camada extra, não substitui a rede interna. Com `METRICS_TOKEN` definido, `GET /metrics` exige `Authorization: Bearer <token>` (comparação em tempo constante) e responde `401` com `WWW-Authenticate: Bearer` sem ele ou com valor errado. Sem a variável (padrão) nada muda. Só `/metrics` é protegido. No Prometheus: `authorization: { credentials_file: ... }` no `scrape_config`. Gere um valor longo e aleatório e guarde-o no gerenciador de segredos, nunca no repositório.
+
+## Feedback (`POST /feedback`)
+
+O Copilot (`/demo`) mostra 👍/👎 em cada resposta. O corpo é `{"request_id": "...", "vote": "up"|"down", "reason": "incorrect"|"incomplete"|"not_in_manual"|"off_topic"|"other"}` (`reason` é opcional e só aceita esses códigos). O `request_id` é o cabeçalho `X-Request-ID` da resposta do `/chat`. Campos extras, texto livre e ids fora do padrão `[A-Za-z0-9._-]{1,64}` dão `422`.
+
+- **Idempotente por `request_id`.** O primeiro voto conta (`{"status":"recorded"}`); repetir, ou mudar o voto, devolve `{"status":"duplicate"}` e não altera nada. Um id que o `/chat` nunca respondeu (ou que já saiu da memória) devolve `{"status":"ignored"}` com `200` e **não** conta. O índice dos 5 000 últimos ids (categoria, scores e se já votou, sem texto) fica **só em memória**: some a cada restart e é **por réplica**. Com várias réplicas, um voto que cair em outra réplica vira `ignored`, e o limite de 5 000 vale por processo. Um id já registrado não é sobrescrito por outro `/chat` que reuse o mesmo `X-Request-ID`, então não dá para votar de novo por esse caminho.
+- **Rate limit:** o `/feedback` **divide o contador do `/chat`** (mesmo limite por minuto e por IP): votos e perguntas do mesmo IP somam na mesma janela e um voto também pode receber `429`.
+- **Log de interações:** se `INTERACTION_LOG_PATH` estiver ligado, cada voto vira uma linha com `ts`, `request_id`, `feedback_vote`, `feedback_reason`, `category` (intenção), `best_score` e `evidence_score`; os demais campos ficam `null`. O job de drift ignora essas linhas.
 
 ## 2. Logs estruturados
 
@@ -47,7 +60,7 @@ O log fica **desligado por padrão**. Para ligar:
 
     INTERACTION_LOG_PATH=artifacts/monitoring/interactions.jsonl uv run uvicorn api.main:app
 
-Cada linha (arquivo com permissão 0600) tem: `ts`, `request_id`, `status`, `reason`, `category`, `confidence`, `to_rag`, `routing_reason`, `best_score`, `evidence_score`, `chunks`, `pii_count`, `pii_types`, `char_count`, `word_count`, `uppercase_ratio`, `symbol_ratio`, `total_ms`, `stage_ms`, `llm`. Qualquer outra chave é descartada na escrita e na leitura. Falha de escrita nunca derruba o `/chat`.
+Cada linha (arquivo com permissão 0600) tem: `ts`, `request_id`, `status`, `reason`, `category`, `confidence`, `to_rag`, `routing_reason`, `best_score`, `evidence_score`, `chunks`, `pii_count`, `pii_types`, `char_count`, `word_count`, `uppercase_ratio`, `symbol_ratio`, `total_ms`, `stage_ms`, `llm`, `feedback_vote`, `feedback_reason` (os dois últimos só nas linhas de voto). Qualquer outra chave é descartada na escrita e na leitura. Falha de escrita nunca derruba o `/chat`.
 
 Rodar o job (precisa do grupo `monitoring`, que não vai nas imagens Docker; rode local ou no CI):
 
@@ -77,4 +90,4 @@ Sinais típicos: `evidence_score` caindo e `refusal_rate` subindo (perguntas for
 
 ## Testes
 
-`tests/unit/test_observability.py`, `tests/unit/test_interaction_monitoring.py`, `tests/api/test_observability.py`: métricas por desfecho, ausência de texto e PII em `/metrics`, logs e arquivos, `request_id`, 429/503, o log de interações e o job (drift detectado, controle sem drift, execução no MLflow).
+`tests/unit/test_observability.py`, `tests/unit/test_interaction_monitoring.py`, `tests/api/test_observability.py`, `tests/api/test_feedback.py`: votos, idempotência, `METRICS_TOKEN`, métricas por desfecho, ausência de texto e PII em `/metrics`, logs e arquivos, `request_id`, 429/503, o log de interações e o job (drift detectado, controle sem drift, execução no MLflow).

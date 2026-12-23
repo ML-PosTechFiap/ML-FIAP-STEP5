@@ -11,7 +11,7 @@ export default defineConfig({
   base: "/demo/",
   plugins: [react(), tailwindcss()],
   server: {
-    proxy: { "/health": api, "/triage": api, "/chat": api, "/demo/drift": api },
+    proxy: { "/health": api, "/triage": api, "/chat": api, "/feedback": api, "/demo/drift": api },
   },
   build: { outDir: "dist", assetsDir: "assets", sourcemap: false, assetsInlineLimit: 0 },
   test: { environment: "node", include: ["src/**/*.test.ts"] },

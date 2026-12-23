@@ -41,6 +41,21 @@ export interface ChatResponse {
   sources: Source[];
   routing: Routing | null;
   guardrails: Guardrails;
+  /** Question as the API understood it after using the history (P2). Absent until the API sends it. */
+  resolved_question?: string;
+}
+
+/** One earlier exchange sent with the next question (at most MAX_HISTORY_TURNS, see lib/history.ts). */
+export interface HistoryTurn {
+  question: string;
+  answer: string;
+}
+
+export type FeedbackVote = "up" | "down";
+export type FeedbackReason = "incorrect" | "incomplete" | "not_in_manual" | "off_topic" | "other";
+
+export interface FeedbackResponse {
+  status: "recorded" | "duplicate" | "ignored";
 }
 
 export interface CategoryScore {
@@ -90,6 +105,8 @@ export interface ApiResult<T> {
   code: number;
   body: T | ErrorBody;
   ms: number;
+  /** Value of the X-Request-ID response header: what POST /feedback needs to vote on this answer. */
+  requestId?: string;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
@@ -101,7 +118,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T
   } catch {
     body = { detail: `Resposta sem JSON (HTTP ${response.status}).` };
   }
-  return { code: response.status, body, ms: Math.round(performance.now() - started) };
+  const requestId = response.headers.get("X-Request-ID") ?? undefined;
+  return { code: response.status, body, ms: Math.round(performance.now() - started), requestId };
 }
 
 const json = (payload: unknown): RequestInit => ({
@@ -110,9 +128,35 @@ const json = (payload: unknown): RequestInit => ({
   body: JSON.stringify(payload),
 });
 
+/** True only when the API says the `history` field itself is not allowed (422, type extra_forbidden, loc body.history).
+ * Any other 422 (a bad turn inside history, a bad question) must not switch the memory off. */
+export function isHistoryRejected(code: number, body: unknown): boolean {
+  if (code !== 422 || typeof body !== "object" || body === null) return false;
+  const detail = (body as ErrorBody).detail;
+  if (!Array.isArray(detail)) return false;
+  return detail.some((item) => {
+    const { type, loc } = item as { type?: unknown; loc?: unknown };
+    return type === "extra_forbidden" && Array.isArray(loc) && loc.length === 2 && loc[0] === "body" && loc[1] === "history";
+  });
+}
+
+// Once an API has refused `history`, stop sending it for this page load: the next questions go without memory.
+let historySupported = true;
+
+async function chat(question: string, history: HistoryTurn[] = []): Promise<ApiResult<ChatResponse>> {
+  if (!historySupported || history.length === 0) return request<ChatResponse>("/chat", json({ question }));
+  const result = await request<ChatResponse>("/chat", json({ question, history }));
+  if (!isHistoryRejected(result.code, result.body)) return result;
+  historySupported = false;
+  return request<ChatResponse>("/chat", json({ question }));
+}
+
 export const api = {
   health: () => request<Health>("/health"),
-  chat: (question: string) => request<ChatResponse>("/chat", json({ question })),
+  chat,
+  /** Only the request id, the vote and a reason code travel: never text. */
+  feedback: (requestId: string, vote: FeedbackVote, reason?: FeedbackReason) =>
+    request<FeedbackResponse>("/feedback", json({ request_id: requestId, vote, ...(reason ? { reason } : {}) })),
   triage: (text: string) => request<TriageResponse>("/triage", json({ text })),
   drift: () => request<DriftSummary>("/demo/drift/summary"),
 };

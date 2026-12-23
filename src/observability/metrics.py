@@ -5,6 +5,9 @@ Labels are fixed vocabularies only (status, guardrail reason code, stage name, P
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 
+from src.observability.feedback import VOTES, RecentInteractions
+from src.observability.logging import request_id_var
+
 STAGES = ("input_guard", "triage", "retrieval", "generation", "output_guard")
 STATUSES = ("answered", "not_found", "routed", "out_of_scope", "blocked", "unavailable", "error")
 
@@ -28,6 +31,10 @@ class ChatMetrics:
         self.rate_limited = Counter(
             "copilot_chat_rate_limited_total", "POST /chat rejected with 429 by the rate limit.", registry=r
         )
+        self.feedback = Counter(
+            "feedback_total", "Thumbs up/down on answers (first vote per request).", ["vote"], registry=r
+        )
+        self.recent = RecentInteractions()  # request ids /chat answered, so /feedback only counts real ones
         self.stage_seconds = Histogram(
             "copilot_chat_stage_seconds",
             "Latency per pipeline stage (only stages that ran).",
@@ -66,6 +73,8 @@ class ChatMetrics:
             self.requests.labels(status)
         for stage in STAGES:
             self.stage_seconds.labels(stage)
+        for vote in VOTES:
+            self.feedback.labels(vote)
 
     def observe_outcome(self, outcome, total_seconds: float) -> None:
         """Records one answered /chat request. `outcome` is a ChatOutcome; only its numbers and codes are read."""
@@ -84,6 +93,13 @@ class ChatMetrics:
                 self.evidence.observe(outcome.evidence_score)
         for kind in outcome.masked_types:
             self.pii_masked.labels(kind).inc()
+        # The middleware sets the request id for the whole request, so /feedback can find this one again.
+        self.recent.remember(
+            request_id_var.get(),
+            outcome.category,
+            outcome.routing.best_score if outcome.routing else None,
+            outcome.evidence_score,
+        )
 
     def observe_failure(self, status: str, total_seconds: float) -> None:
         self.requests.labels(status).inc()

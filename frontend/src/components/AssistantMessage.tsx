@@ -1,12 +1,13 @@
-import { Braces, FileText, LifeBuoy, ListChecks } from "lucide-react";
+import { Braces, FileText, LifeBuoy, ListChecks, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { errorMessage, type ChatResponse, type ErrorBody } from "../lib/api";
+import { api, errorMessage, type ChatResponse, type ErrorBody, type FeedbackReason, type FeedbackResponse, type FeedbackVote } from "../lib/api";
+import { interpretedAs } from "../lib/history";
 import { REASON_LABEL, ROUTING_LABEL, STATUS_LABEL, dec, pct, piiList, type Tone } from "../lib/labels";
 import { Answer } from "./Answer";
 import { Badge } from "./ui";
 
-export type Reply = { code: number; body: ChatResponse | ErrorBody; ms: number };
+export type Reply = { code: number; body: ChatResponse | ErrorBody; ms: number; requestId?: string };
 
 const ERROR_TITLE: Record<number, string> = {
   422: "Entrada recusada pela validação",
@@ -54,13 +55,99 @@ function Action({ icon, children, active, onClick }: { icon: ReactNode; children
   );
 }
 
+const REASONS: { id: FeedbackReason; label: string }[] = [
+  { id: "incorrect", label: "Incorreta" },
+  { id: "incomplete", label: "Incompleta" },
+  { id: "not_in_manual", label: "Não está no manual" },
+  { id: "off_topic", label: "Fora do assunto" },
+  { id: "other", label: "Outro motivo" },
+];
+
+type FeedbackState = "idle" | "choosing" | "sending" | "sent" | "ignored" | "failed";
+
+/** 👍/👎 on one answer. Only the request id, the vote and a reason code are sent (never text). One vote per answer. */
+function Feedback({ requestId }: { requestId: string }) {
+  const [state, setState] = useState<FeedbackState>("idle");
+  const [vote, setVote] = useState<FeedbackVote | null>(null);
+
+  async function send(next: FeedbackVote, reason?: FeedbackReason) {
+    setVote(next);
+    setState("sending");
+    try {
+      const result = await api.feedback(requestId, next, reason);
+      const status = result.code === 200 ? (result.body as FeedbackResponse).status : null;
+      setState(status === null ? "failed" : status === "ignored" ? "ignored" : "sent");
+    } catch {
+      setState("failed");
+    }
+    // The reason chips unmount after a choice: hand focus to the question box instead of letting it fall to <body>.
+    document.getElementById("question")?.focus();
+  }
+
+  const locked = state === "sending" || state === "sent" || state === "ignored";
+  const thumb = (kind: FeedbackVote, label: string, Icon: typeof ThumbsUp) => (
+    <button
+      type="button"
+      disabled={locked}
+      aria-label={label}
+      aria-pressed={vote === kind && state !== "idle"}
+      onClick={() => {
+        if (kind === "up") {
+          void send("up");
+        } else {
+          setVote("down");
+          setState("choosing");
+        }
+      }}
+      className={`grid size-7 place-items-center rounded-md transition disabled:cursor-default ${
+        vote === kind && state !== "idle" ? "bg-accent-soft text-accent" : "text-ink-2 hover:bg-line/60 hover:text-ink disabled:opacity-50"
+      }`}
+    >
+      <Icon className="size-3.5" aria-hidden />
+    </button>
+  );
+
+  return (
+    <div className="mt-1 -ml-2 flex flex-wrap items-center gap-1" role="group" aria-label="Avaliar a resposta">
+      {thumb("up", "Resposta útil", ThumbsUp)}
+      {thumb("down", "Resposta não ajudou", ThumbsDown)}
+      <span role="status" className="ml-1 text-xs text-ink-3">
+        {state === "sent" && "Obrigado pelo voto."}
+        {state === "ignored" && "Não consegui associar o voto a esta resposta."}
+        {state === "sending" && "Enviando…"}
+        {state === "failed" && "Não foi possível enviar o voto. Tente de novo."}
+      </span>
+      {state === "choosing" && (
+        <div className="flex basis-full flex-wrap items-center gap-1 pt-1 pl-2" role="group" aria-label="Motivo (opcional)">
+          <span className="text-xs text-ink-3">O que faltou?</span>
+          {REASONS.map((reason) => (
+            <button
+              key={reason.id}
+              type="button"
+              onClick={() => void send("down", reason.id)}
+              className="rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-2 transition hover:border-accent hover:text-accent"
+            >
+              {reason.label}
+            </button>
+          ))}
+          <button type="button" onClick={() => void send("down")} className="px-2 py-0.5 text-xs text-ink-3 underline hover:text-ink">
+            Enviar sem motivo
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AssistantMessage({
   reply,
+  question,
   selected,
   animate,
   onSelect,
 }: {
   reply: Reply;
+  question: string;
   selected: boolean;
   animate: boolean;
   onSelect: () => void;
@@ -72,6 +159,8 @@ export function AssistantMessage({
 
   const status = body ? STATUS_LABEL[body.status] : { label: ERROR_TITLE[reply.code] ?? `Erro ${reply.code}`, tone: "bad" as Tone };
   const answerText = body ? body.answer : errorMessage(reply.body as ErrorBody);
+
+  const interpreted = body ? interpretedAs(question, body) : null;
 
   const cite = (target: number) => {
     setShowSources(true);
@@ -115,6 +204,12 @@ export function AssistantMessage({
           )}
         </div>
 
+        {body && interpreted && (
+          <p className="mt-1.5 text-xs text-ink-3">
+            interpretado como: <span className="text-ink-2">{interpreted}</span>
+          </p>
+        )}
+
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-ink-3">{facts}</div>
 
         <div className="mt-2 -ml-2 flex flex-wrap gap-1">
@@ -130,6 +225,8 @@ export function AssistantMessage({
             JSON
           </Action>
         </div>
+
+        {body && reply.requestId && <Feedback requestId={reply.requestId} />}
 
         {showSources && body && (
           <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
