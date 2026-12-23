@@ -36,6 +36,8 @@ FIELDS = (
     "total_ms",
     "stage_ms",
     "llm",
+    "feedback_vote",
+    "feedback_reason",
 )
 _COMMON_PUNCTUATION = set(".,;:!?'\"-()/@_")
 
@@ -74,7 +76,7 @@ def build_record(request_id: str, question: str, outcome, total_seconds: float, 
         "stage_ms": {stage: round(seconds * 1000, 2) for stage, seconds in outcome.timings.items()},
         "llm": llm,
     }
-    return {key: record[key] for key in FIELDS}
+    return {key: record.get(key) for key in FIELDS}  # vote keys stay empty on a chat line
 
 
 class InteractionLog:
@@ -94,6 +96,19 @@ class InteractionLog:
                     handle.write(line + "\n")
         except OSError as error:
             logger.warning("interaction log not written: %s", type(error).__name__)
+
+
+def build_feedback_record(request_id: str, vote: str, reason: str | None, entry) -> dict:
+    """The line of one vote: request id, vote, reason code, intent and scores. No text of any kind."""
+    return {
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
+        "request_id": request_id,
+        "category": entry.category,
+        "best_score": entry.best_score,
+        "evidence_score": entry.evidence_score,
+        "feedback_vote": vote,
+        "feedback_reason": reason,
+    }
 
 
 def interaction_log_from_env() -> InteractionLog | None:

@@ -43,6 +43,13 @@ export const pct = (value: number | null | undefined) =>
 export const dec = (value: number | null | undefined, digits = 2) =>
   value == null ? "—" : value.toFixed(digits).replace(".", ",");
 
+/** Signed change with the given decimals. A change that rounds to zero is a plain "0,000", never "-0,000". */
+export const signed = (change: number, digits = 3) => {
+  const text = dec(change, digits);
+  if (Number(change.toFixed(digits)) === 0) return dec(0, digits);
+  return change > 0 ? `+${text}` : text;
+};
+
 export type ExampleKind = "rag" | "guard" | "route" | "validation";
 
 export interface Example {

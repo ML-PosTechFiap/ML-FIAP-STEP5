@@ -175,3 +175,16 @@ def test_masked_types_are_kept_even_when_the_input_is_then_blocked(manual_index)
     )
     assert outcome.status == "blocked" and outcome.masked_types == ["EMAIL"]
     assert outcome.pii_masked == []  # the API response is unchanged
+
+
+def test_recent_interactions_is_bounded_and_counts_a_vote_once():
+    from src.observability.feedback import RecentInteractions
+
+    recent = RecentInteractions(max_items=2)
+    for name in ("a", "b", "c"):
+        recent.remember(name, "network", 0.5, 0.6)
+    assert len(recent) == 2
+    assert recent.claim("a")[0] == "ignored"  # forgotten
+    assert recent.claim("c")[0] == "recorded" and recent.claim("c")[0] == "duplicate"
+    recent.remember("-", None, None, None)  # no request id in context: never stored
+    assert len(recent) == 2

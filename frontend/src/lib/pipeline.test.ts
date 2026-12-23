@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatResponse } from "./api";
+import { api, isHistoryRejected, type ChatResponse } from "./api";
 import { chatSteps, tokenize } from "./pipeline";
 
 const answered: ChatResponse = {
@@ -87,5 +87,66 @@ describe("tokenize", () => {
 
   it("keeps markup as plain words", () => {
     expect(tokenize("<img src=x onerror=alert(1)>")[0]).toEqual({ kind: "word", text: "<img" });
+  });
+});
+
+describe("chatSteps with the P2 contract (history and resolved_question)", () => {
+  it("ignores resolved_question: the steps depend on the outcome only", () => {
+    const rewritten = { ...answered, resolved_question: "How do I factory reset the router?" };
+    expect(states(chatSteps(200, rewritten))).toBe(states(chatSteps(200, answered)));
+  });
+});
+
+describe("api.chat history (mocked /chat)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const reply = (code: number, body: unknown) =>
+    ({ status: code, json: async () => body, headers: new Headers({ "X-Request-ID": "req-1" }) }) as Response;
+
+  it("sends history only when there is one, and exposes the request id", async () => {
+    const calls: { question: string; history?: unknown }[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      calls.push(JSON.parse(String(init.body)));
+      return reply(200, answered);
+    });
+    const history = [{ question: "q1", answer: "a1" }];
+    expect((await api.chat("first")).requestId).toBe("req-1");
+    await api.chat("second", history);
+    expect(calls).toEqual([{ question: "first" }, { question: "second", history }]);
+  });
+
+  it("falls back to no history when the API still forbids the field", async () => {
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const payload = JSON.parse(String(init.body));
+      calls.push(payload);
+      return payload.history
+        ? reply(422, { detail: [{ type: "extra_forbidden", loc: ["body", "history"], msg: "Extra inputs are not permitted" }] })
+        : reply(200, answered);
+    });
+    const result = await api.chat("follow-up", [{ question: "q1", answer: "a1" }]);
+    expect(result.code).toBe(200);
+    expect(calls).toHaveLength(2);
+    await api.chat("another", [{ question: "q1", answer: "a1" }]); // remembered: no new attempt with history
+    expect(calls.at(-1)).toEqual({ question: "another" });
+  });
+
+  it("recognises only a 422 about history", () => {
+    expect(isHistoryRejected(422, { detail: [{ loc: ["body", "history"], msg: "x" }] })).toBe(true);
+    expect(isHistoryRejected(422, { detail: [{ loc: ["body", "question"], msg: "x" }] })).toBe(false);
+    expect(isHistoryRejected(200, { detail: [{ loc: ["body", "history"] }] })).toBe(false);
+    expect(isHistoryRejected(422, { detail: "texto" })).toBe(false);
+  });
+
+  it("sends only id, vote and reason code to /feedback", async () => {
+    let sent: unknown;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      sent = JSON.parse(String(init.body));
+      return reply(200, { status: "recorded" });
+    });
+    await api.feedback("req-1", "down", "incomplete");
+    expect(sent).toEqual({ request_id: "req-1", vote: "down", reason: "incomplete" });
+    await api.feedback("req-1", "up");
+    expect(sent).toEqual({ request_id: "req-1", vote: "up" });
   });
 });

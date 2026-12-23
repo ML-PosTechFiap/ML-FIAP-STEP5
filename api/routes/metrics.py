@@ -1,7 +1,20 @@
-from fastapi import APIRouter, Request, Response
+import hmac
+
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 router = APIRouter(tags=["observability"])
+
+
+def _check_token(request: Request, token: str) -> None:
+    """Without METRICS_TOKEN nothing changes. With it, `Authorization: Bearer <token>` is required (constant time)."""
+    if not token:
+        return
+    scheme, _, given = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not hmac.compare_digest(given.strip().encode(), token.encode()):
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "Token inválido ou ausente.", headers={"WWW-Authenticate": "Bearer"}
+        )
 
 
 @router.get(
@@ -14,6 +27,7 @@ def metrics(request: Request) -> Response:
     """Counters and histograms of /chat plus the readiness gauges. Only numbers and fixed labels: no question text.
     Expose it on the internal network only (it is not behind the rate limit)."""
     state = request.app.state
+    _check_token(request, getattr(state, "metrics_token", ""))
     collected = state.metrics
     chat = getattr(state, "chat_service", None)
     collected.model_loaded.set(1 if getattr(state, "predictor", None) else 0)

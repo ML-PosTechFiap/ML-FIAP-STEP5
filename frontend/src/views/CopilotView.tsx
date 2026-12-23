@@ -7,13 +7,19 @@ import { Breadcrumb } from "../components/ui";
 import { api } from "../lib/api";
 import { EXAMPLES, KIND_LABEL, MAX_CHARS, type ExampleKind } from "../lib/labels";
 import { d, gsap, useGSAP } from "../lib/motion";
+import { buildHistory, type Turn } from "../lib/history";
 import { chatSteps, idleSteps, runningSteps } from "../lib/pipeline";
 
-type Message = { id: number; role: "user"; text: string } | { id: number; role: "assistant"; reply: Reply | null };
+type Message = { id: number; role: "user"; text: string } | { id: number; role: "assistant"; reply: Reply | null; question: string };
 
 const KIND_ICON: Record<ExampleKind, LucideIcon> = { rag: Wrench, guard: ShieldAlert, route: Route, validation: Ban };
 
 let nextId = 1;
+
+/** Question/reply pairs of the thread, in order (the user message is followed by its assistant message). */
+function turnsOf(messages: Message[]): Turn[] {
+  return messages.flatMap((message) => (message.role === "assistant" ? [{ question: message.question, reply: message.reply }] : []));
+}
 
 function UserMessage({ text }: { text: string }) {
   return (
@@ -165,13 +171,15 @@ export function CopilotView() {
     if (busy) return;
     const userId = nextId++;
     const replyId = nextId++;
-    setMessages((list) => [...list, { id: userId, role: "user", text: question }, { id: replyId, role: "assistant", reply: null }]);
+    // Earlier answered exchanges travel with the question (at most 3), so a follow-up like "and the 5 GHz one?" works.
+    const history = buildHistory(turnsOf(messages));
+    setMessages((list) => [...list, { id: userId, role: "user", text: question }, { id: replyId, role: "assistant", reply: null, question }]);
     setSelected(replyId);
     setText("");
     setBusy(true);
     let reply: Reply;
     try {
-      reply = await api.chat(question);
+      reply = await api.chat(question, history);
     } catch {
       reply = { code: 0, body: { detail: "Não foi possível falar com a API. Ela está rodando?" }, ms: 0 };
     }
@@ -214,6 +222,7 @@ export function CopilotView() {
                     <AssistantMessage
                       key={message.id}
                       reply={message.reply}
+                      question={message.question}
                       selected={message.id === selected}
                       animate={message.id === fresh}
                       onSelect={() => {

@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { nextTrapIndex } from "../lib/focus";
 import { d, gsap, useGSAP } from "../lib/motion";
 import { STEPS, type StepState, type StepView } from "../lib/pipeline";
 import { StateIcon } from "./ui";
@@ -23,12 +24,31 @@ export function Inspector({ steps, runKey, onClose }: { steps: StepView[]; runKe
     },
     { scope: root, dependencies: [runKey] },
   );
+  // Below the xl breakpoint the panel is a modal drawer: focus moves into it, Tab stays inside, and Esc (or closing)
+  // gives focus back to what opened it. On wide screens it is a side panel and none of this applies.
   useEffect(() => {
-    const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+    const wide = window.matchMedia("(min-width: 1280px)");
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusable = () =>
+      Array.from(root.current?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? []);
+    if (!wide.matches) focusable()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        onClose();
+      } else if (event.key === "Tab" && !wide.matches) {
+        const items = focusable();
+        const target = nextTrapIndex(items.indexOf(document.activeElement as HTMLElement), items.length, event.shiftKey);
+        if (target >= 0) {
+          event.preventDefault();
+          items[target].focus();
+        }
+      }
     };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (!wide.matches && opener?.isConnected) opener.focus();
+    };
   }, [onClose]);
   return (
     <>

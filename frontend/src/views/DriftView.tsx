@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Badge, Card, Delta, KpiCard, Label, PageHeader, SectionHeader } from "../components/ui";
 import { api, errorMessage, type DriftPart, type DriftSummary, type ErrorBody } from "../lib/api";
-import { dec } from "../lib/labels";
+import { dec, signed } from "../lib/labels";
 import { d, gsap, useGSAP } from "../lib/motion";
 
 const DEGRADATION_LABEL: Record<string, string> = {
@@ -16,7 +16,6 @@ const DEGRADATION_LABEL: Record<string, string> = {
 
 // Variation helpers: neutral at 0 (rounded to 3 digits), explicit "+" on gains.
 const trend = (change: number) => (Math.abs(change) < 0.0005 ? null : change > 0);
-const signed = (change: number) => (change > 0.0005 ? "+" : "") + dec(change, 3);
 
 const MAX_LOG = Math.log10(1 + 250);
 // Drift strength on a log scale, so p=0.05 and p=1e-224 both fit on one bar.

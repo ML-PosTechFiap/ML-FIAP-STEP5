@@ -2,6 +2,7 @@ import { Activity, BookOpen, ExternalLink, Layers, LifeBuoy, MessageSquare, Sear
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Health } from "../lib/api";
+import { pickFocusTarget } from "../lib/focus";
 
 export type Tab = "copilot" | "triage" | "drift" | "project";
 
@@ -153,6 +154,7 @@ export function Topbar({ onTab, onNewChat, api }: NavProps & { api: ApiState }) 
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null); // what had focus before ⌘K, so Enter and Esc can give it back
   const matches = TABS.filter(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()));
   const current = Math.min(active, Math.max(matches.length - 1, 0));
 
@@ -160,6 +162,8 @@ export function Topbar({ onTab, onNewChat, api }: NavProps & { api: ApiState }) 
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active !== input.current) returnTo.current = active;
         input.current?.focus();
         setOpen(true);
       }
@@ -168,12 +172,25 @@ export function Topbar({ onTab, onNewChat, api }: NavProps & { api: ApiState }) 
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Focus goes back to where it was; if that is gone or hidden, to the chat question box. Runs after the tab change
+  // has rendered, because the chat is hidden while another section is open.
+  const giveFocusBack = () => {
+    const saved = returnTo.current;
+    returnTo.current = null;
+    window.setTimeout(() => {
+      const question = document.getElementById("question");
+      const candidates = [saved, question].map((el) => (el ? { el, usable: el.isConnected && el.getClientRects().length > 0 } : null));
+      pickFocusTarget(candidates)?.el.focus();
+    }, 0);
+  };
+
   const go = (id: Tab) => {
     onTab(id);
     setQuery("");
     setActive(0);
     setOpen(false);
     input.current?.blur();
+    giveFocusBack();
   };
 
   const { state, label } = overall(api);
@@ -216,8 +233,10 @@ export function Topbar({ onTab, onNewChat, api }: NavProps & { api: ApiState }) 
               event.preventDefault();
               go(matches[current].id);
             } else if (event.key === "Escape") {
+              event.preventDefault(); // handled here: keeps Esc from also closing the steps drawer
               setOpen(false);
               event.currentTarget.blur();
+              giveFocusBack();
             }
           }}
           placeholder="Ir para uma seção…"

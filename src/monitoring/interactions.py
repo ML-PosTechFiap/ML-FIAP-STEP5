@@ -32,6 +32,9 @@ CATEGORICAL_COLUMNS = ["status", "category", "reason", "routing_reason"]
 REFUSAL_STATUSES = frozenset({"blocked", "out_of_scope", "not_found"})
 
 
+_NOT_COLUMNS = {"stage_ms", "pii_types", "request_id", "llm", "feedback_vote", "feedback_reason"}
+
+
 @dataclass(frozen=True)
 class LoadedLog:
     frame: pd.DataFrame
@@ -52,7 +55,9 @@ def load_interactions(path: Path) -> LoadedLog:
         if not isinstance(raw, dict):
             skipped += 1
             continue
-        row = {key: raw.get(key) for key in FIELDS if key not in {"stage_ms", "pii_types", "request_id", "llm"}}
+        if raw.get("feedback_vote") is not None:  # a vote line, not an interaction: it has no shape or latency
+            continue
+        row = {key: raw.get(key) for key in FIELDS if key not in _NOT_COLUMNS}
         stage_ms = raw.get("stage_ms") if isinstance(raw.get("stage_ms"), dict) else {}
         for stage in STAGES:
             row[f"ms_{stage}"] = stage_ms.get(stage)
@@ -60,7 +65,7 @@ def load_interactions(path: Path) -> LoadedLog:
     frame = pd.DataFrame(
         rows,
         columns=[
-            *(c for c in FIELDS if c not in {"stage_ms", "pii_types", "request_id", "llm"}),
+            *(c for c in FIELDS if c not in _NOT_COLUMNS),
             *(f"ms_{s}" for s in STAGES),
         ],
     )
