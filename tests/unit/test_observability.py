@@ -188,3 +188,14 @@ def test_recent_interactions_is_bounded_and_counts_a_vote_once():
     assert recent.claim("c")[0] == "recorded" and recent.claim("c")[0] == "duplicate"
     recent.remember("-", None, None, None)  # no request id in context: never stored
     assert len(recent) == 2
+
+
+def test_remember_does_not_overwrite_an_id_that_already_voted():
+    from src.observability.feedback import RecentInteractions
+
+    recent = RecentInteractions()
+    recent.remember("same", "network", 0.5, 0.6)
+    assert recent.claim("same")[0] == "recorded"
+    recent.remember("same", "billing", 0.1, 0.2)  # a second /chat reusing the id
+    result, entry = recent.claim("same")
+    assert result == "duplicate" and entry.category == "network"

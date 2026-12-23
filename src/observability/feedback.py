@@ -37,8 +37,9 @@ class RecentInteractions:
         if not request_id or request_id == "-":
             return
         with self._lock:
+            if request_id in self._items:  # a repeated id (e.g. a client-chosen X-Request-ID) must not reset `voted`
+                return
             self._items[request_id] = _Entry(category, best_score, evidence_score)
-            self._items.move_to_end(request_id)
             while len(self._items) > self.max_items:
                 self._items.popitem(last=False)
 

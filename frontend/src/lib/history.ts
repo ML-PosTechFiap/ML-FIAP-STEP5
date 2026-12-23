@@ -4,6 +4,8 @@ import type { ChatResponse, ErrorBody, HistoryTurn } from "./api";
 import { MAX_CHARS } from "./labels";
 
 export const MAX_HISTORY_TURNS = 3;
+/** Per text of a turn: the limit of the /chat schema (MAX_HISTORY_CHARS, PR #16). Longer answers are cut. */
+export const MAX_HISTORY_CHARS = 2000;
 
 export interface Turn {
   question: string;
@@ -18,7 +20,7 @@ export function buildHistory(turns: Turn[]): HistoryTurn[] {
   const usable: HistoryTurn[] = [];
   for (const { question, reply } of turns) {
     if (!reply || reply.code !== 200 || !("guardrails" in reply.body)) continue;
-    const answer = reply.body.answer.trim();
+    const answer = reply.body.answer.trim().slice(0, MAX_HISTORY_CHARS).trimEnd();
     if (reply.body.status === "blocked" || !answer || !question.trim() || question.trim().length > MAX_CHARS) continue;
     usable.push({ question: question.trim(), answer });
   }

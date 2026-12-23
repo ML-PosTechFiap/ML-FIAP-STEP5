@@ -43,8 +43,8 @@ Exemplos de consulta (PromQL):
 
 O Copilot (`/demo`) mostra 👍/👎 em cada resposta. O corpo é `{"request_id": "...", "vote": "up"|"down", "reason": "incorrect"|"incomplete"|"not_in_manual"|"off_topic"|"other"}` (`reason` é opcional e só aceita esses códigos). O `request_id` é o cabeçalho `X-Request-ID` da resposta do `/chat`. Campos extras, texto livre e ids fora do padrão `[A-Za-z0-9._-]{1,64}` dão `422`.
 
-- **Idempotente por `request_id`.** O primeiro voto conta (`{"status":"recorded"}`); repetir, ou mudar o voto, devolve `{"status":"duplicate"}` e não altera nada. Um id que o `/chat` nunca respondeu (ou que já saiu da memória) devolve `{"status":"ignored"}` com `200` e **não** conta. A API guarda em memória só os 5 000 últimos ids (categoria, scores e se já votou), sem texto; depois de um reinício os votos pendentes viram `ignored`.
-- **Rate limit:** o mesmo do `/chat` (mesmo contador por IP).
+- **Idempotente por `request_id`.** O primeiro voto conta (`{"status":"recorded"}`); repetir, ou mudar o voto, devolve `{"status":"duplicate"}` e não altera nada. Um id que o `/chat` nunca respondeu (ou que já saiu da memória) devolve `{"status":"ignored"}` com `200` e **não** conta. O índice dos 5 000 últimos ids (categoria, scores e se já votou, sem texto) fica **só em memória**: some a cada restart e é **por réplica**. Com várias réplicas, um voto que cair em outra réplica vira `ignored`, e o limite de 5 000 vale por processo. Um id já registrado não é sobrescrito por outro `/chat` que reuse o mesmo `X-Request-ID`, então não dá para votar de novo por esse caminho.
+- **Rate limit:** o `/feedback` **divide o contador do `/chat`** (mesmo limite por minuto e por IP): votos e perguntas do mesmo IP somam na mesma janela e um voto também pode receber `429`.
 - **Log de interações:** se `INTERACTION_LOG_PATH` estiver ligado, cada voto vira uma linha com `ts`, `request_id`, `feedback_vote`, `feedback_reason`, `category` (intenção), `best_score` e `evidence_score`; os demais campos ficam `null`. O job de drift ignora essas linhas.
 
 ## 2. Logs estruturados

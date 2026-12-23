@@ -1,7 +1,7 @@
 import { Braces, FileText, LifeBuoy, ListChecks, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { api, errorMessage, type ChatResponse, type ErrorBody, type FeedbackReason, type FeedbackVote } from "../lib/api";
+import { api, errorMessage, type ChatResponse, type ErrorBody, type FeedbackReason, type FeedbackResponse, type FeedbackVote } from "../lib/api";
 import { interpretedAs } from "../lib/history";
 import { REASON_LABEL, ROUTING_LABEL, STATUS_LABEL, dec, pct, piiList, type Tone } from "../lib/labels";
 import { Answer } from "./Answer";
@@ -63,7 +63,7 @@ const REASONS: { id: FeedbackReason; label: string }[] = [
   { id: "other", label: "Outro motivo" },
 ];
 
-type FeedbackState = "idle" | "choosing" | "sending" | "sent" | "failed";
+type FeedbackState = "idle" | "choosing" | "sending" | "sent" | "ignored" | "failed";
 
 /** 👍/👎 on one answer. Only the request id, the vote and a reason code are sent (never text). One vote per answer. */
 function Feedback({ requestId }: { requestId: string }) {
@@ -75,13 +75,16 @@ function Feedback({ requestId }: { requestId: string }) {
     setState("sending");
     try {
       const result = await api.feedback(requestId, next, reason);
-      setState(result.code === 200 ? "sent" : "failed");
+      const status = result.code === 200 ? (result.body as FeedbackResponse).status : null;
+      setState(status === null ? "failed" : status === "ignored" ? "ignored" : "sent");
     } catch {
       setState("failed");
     }
+    // The reason chips unmount after a choice: hand focus to the question box instead of letting it fall to <body>.
+    document.getElementById("question")?.focus();
   }
 
-  const locked = state === "sending" || state === "sent";
+  const locked = state === "sending" || state === "sent" || state === "ignored";
   const thumb = (kind: FeedbackVote, label: string, Icon: typeof ThumbsUp) => (
     <button
       type="button"
@@ -110,6 +113,7 @@ function Feedback({ requestId }: { requestId: string }) {
       {thumb("down", "Resposta não ajudou", ThumbsDown)}
       <span role="status" className="ml-1 text-xs text-ink-3">
         {state === "sent" && "Obrigado pelo voto."}
+        {state === "ignored" && "Não consegui associar o voto a esta resposta."}
         {state === "sending" && "Enviando…"}
         {state === "failed" && "Não foi possível enviar o voto. Tente de novo."}
       </span>

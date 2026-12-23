@@ -115,6 +115,19 @@ describe("api.chat history (mocked /chat)", () => {
     expect(calls).toEqual([{ question: "first" }, { question: "second", history }]);
   });
 
+  it("keeps sending history after a 422 that is not about the history field", async () => {
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      calls.push(JSON.parse(String(init.body)));
+      return reply(422, { detail: [{ type: "string_too_long", loc: ["body", "history", 0, "answer"], msg: "too long" }] });
+    });
+    const history = [{ question: "q1", answer: "a1" }];
+    expect((await api.chat("x", history)).code).toBe(422);
+    expect(calls).toHaveLength(1); // no retry without history
+    await api.chat("y", history);
+    expect(calls.at(-1)).toEqual({ question: "y", history });
+  });
+
   it("falls back to no history when the API still forbids the field", async () => {
     const calls: Record<string, unknown>[] = [];
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
@@ -132,7 +145,12 @@ describe("api.chat history (mocked /chat)", () => {
   });
 
   it("recognises only a 422 about history", () => {
-    expect(isHistoryRejected(422, { detail: [{ loc: ["body", "history"], msg: "x" }] })).toBe(true);
+    const forbidden = { type: "extra_forbidden", loc: ["body", "history"], msg: "x" };
+    expect(isHistoryRejected(422, { detail: [forbidden] })).toBe(true);
+    expect(isHistoryRejected(422, { detail: [{ loc: ["body", "history"], msg: "x" }] })).toBe(false); // no type
+    expect(isHistoryRejected(422, { detail: [{ ...forbidden, type: "string_too_long" }] })).toBe(false);
+    expect(isHistoryRejected(422, { detail: [{ ...forbidden, loc: ["body", "history", 0, "answer"] }] })).toBe(false);
+    expect(isHistoryRejected(422, { detail: [{ type: "extra_forbidden", loc: ["body", "other"], msg: "x" }] })).toBe(false);
     expect(isHistoryRejected(422, { detail: [{ loc: ["body", "question"], msg: "x" }] })).toBe(false);
     expect(isHistoryRejected(200, { detail: [{ loc: ["body", "history"] }] })).toBe(false);
     expect(isHistoryRejected(422, { detail: "texto" })).toBe(false);

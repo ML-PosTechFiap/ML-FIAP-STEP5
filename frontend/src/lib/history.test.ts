@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatResponse } from "./api";
-import { buildHistory, interpretedAs, MAX_HISTORY_TURNS, type Turn } from "./history";
+import { buildHistory, interpretedAs, MAX_HISTORY_CHARS, MAX_HISTORY_TURNS, type Turn } from "./history";
 import { MAX_CHARS, signed } from "./labels";
 
 const body = (over: Partial<ChatResponse> = {}): ChatResponse => ({
@@ -40,6 +40,13 @@ describe("buildHistory", () => {
       turn("  good  "),
     ];
     expect(buildHistory(turns)).toEqual([{ question: "good", answer: "Hold RESET for 10 seconds [page 10]." }]);
+  });
+
+  it("cuts a long answer to the schema limit and keeps the question as typed", () => {
+    const [item] = buildHistory([turn("q", { answer: "a".repeat(MAX_HISTORY_CHARS + 500) })]);
+    expect(item.answer).toHaveLength(MAX_HISTORY_CHARS);
+    expect(item.question).toBe("q");
+    expect(MAX_HISTORY_CHARS).toBe(2000);
   });
 
   it("is empty for a new conversation", () => {

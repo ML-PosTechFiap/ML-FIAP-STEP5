@@ -128,11 +128,16 @@ const json = (payload: unknown): RequestInit => ({
   body: JSON.stringify(payload),
 });
 
-/** True when the API refused the `history` field (an API without conversation memory, 422 "extra_forbidden"). */
+/** True only when the API says the `history` field itself is not allowed (422, type extra_forbidden, loc body.history).
+ * Any other 422 (a bad turn inside history, a bad question) must not switch the memory off. */
 export function isHistoryRejected(code: number, body: unknown): boolean {
   if (code !== 422 || typeof body !== "object" || body === null) return false;
   const detail = (body as ErrorBody).detail;
-  return Array.isArray(detail) && detail.some((item) => (item as { loc?: unknown[] }).loc?.includes("history"));
+  if (!Array.isArray(detail)) return false;
+  return detail.some((item) => {
+    const { type, loc } = item as { type?: unknown; loc?: unknown };
+    return type === "extra_forbidden" && Array.isArray(loc) && loc.length === 2 && loc[0] === "body" && loc[1] === "history";
+  });
 }
 
 // Once an API has refused `history`, stop sending it for this page load: the next questions go without memory.
