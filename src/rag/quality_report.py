@@ -471,11 +471,23 @@ REQUIRED_KEYS = ("schema_version", "generated_at", "inputs", "kpis", "threshold_
 
 
 def atomic_write(path: Path, data: bytes) -> None:
-    """Write to a temp file in the same folder and rename it over `path`: readers never see a half-written file."""
+    """Write to a temp file in the same folder and rename it over `path`: readers never see a half-written file.
+
+    mkstemp creates the file as 0600; the final mode is the one of the file being replaced, or 0666 minus the umask for
+    a new file, so the API (another user in Docker) can read it."""
+    if path.exists():
+        mode = path.stat().st_mode & 0o777
+    else:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, mode)
         os.replace(tmp_name, path)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)

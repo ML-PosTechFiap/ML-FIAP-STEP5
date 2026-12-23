@@ -235,11 +235,17 @@ function Inputs({ report, previous, changed }: { report: QualityReport; previous
             {report.inputs.map((input) => (
               <tr key={input.name} className="border-b border-line last:border-0">
                 <th scope="row" className="py-2 pr-3 font-medium">{input.name}</th>
-                <td className="py-2 pr-3">{input.n}</td>
-                <td className="py-2 font-mono text-xs" title={input.sha256}>
-                  {shortHash(input.sha256)}
-                  {changed.includes(input.name) && <span className="ml-2"><Badge tone="warn">mudou</Badge></span>}
-                </td>
+                {input.skipped ? (
+                  <td colSpan={2} className="py-2 text-ink-2">ignorado</td>
+                ) : (
+                  <>
+                    <td className="py-2 pr-3">{input.n}</td>
+                    <td className="py-2 font-mono text-xs" title={input.sha256}>
+                      {shortHash(input.sha256)}
+                      {changed.includes(input.name) && <span className="ml-2"><Badge tone="warn">mudou</Badge></span>}
+                    </td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>

@@ -155,6 +155,21 @@ def test_the_rotation_is_atomic_a_failed_write_keeps_the_old_file(tmp_path, monk
     assert [path.name for path in tmp_path.iterdir()] == ["previous.json"]  # the temp file is cleaned up
 
 
+def test_written_files_are_readable_by_other_users_and_keep_an_existing_mode(tmp_path):
+    out = tmp_path / "out"
+    old = os.umask(0o022)
+    try:
+        qr.write_report(json.loads(SAMPLE.read_text(encoding="utf-8")), out)
+        qr.write_report(json.loads(SAMPLE.read_text(encoding="utf-8")), out)  # also creates previous.json
+        for name in ("report.json", "report.md", "previous.json"):
+            assert (out / name).stat().st_mode & 0o777 == 0o644, name
+        (out / "report.json").chmod(0o664)  # a mode set by the operator survives the next run
+        qr.write_report(json.loads(SAMPLE.read_text(encoding="utf-8")), out)
+        assert (out / "report.json").stat().st_mode & 0o777 == 0o664
+    finally:
+        os.umask(old)
+
+
 def test_sweep_without_in_scope_questions_has_no_null_rows():
     frame = pd.DataFrame({"group": ["out_of_scope"], "relevance": [0.1]})
     assert qr.sweep_block("x", frame, 0.3)["rows"] == []

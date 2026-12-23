@@ -119,6 +119,7 @@ export interface QualityInput {
   file: string;
   sha256: string;
   n: number;
+  skipped?: boolean;
 }
 
 export interface QualityFailure {
