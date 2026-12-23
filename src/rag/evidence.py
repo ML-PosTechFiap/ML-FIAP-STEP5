@@ -106,6 +106,18 @@ STOPWORDS = frozenset(
     }
 )
 _SUFFIXES = ("ing", "ed", "es", "s")
+# Everyday words that name what the manual calls something else ("charger" = the power adapter, "reboot" = restart,
+# "old" = a different one). Applied after stemming, to the question and to the manual alike, so both sides use one word.
+SYNONYMS = {
+    "charger": "adapter",
+    "reboot": "restart",
+    "old": "different",
+    "spare": "different",
+    "another": "different",
+}
+# Query expansion: the manual's own words appended to the text that gets embedded, for words people use instead of
+# them. The question shown to the user is never changed.
+EXPANSIONS = {"charger": "power adapter", "reboot": "restart"}
 _NUMBER = re.compile(r"^[0-9]")
 
 
@@ -115,13 +127,20 @@ def stem(word: str) -> str:
         return word
     for suffix in _SUFFIXES:
         if word.endswith(suffix) and len(word) - len(suffix) >= 3:
-            return word[: -len(suffix)]
-    return word
+            word = word[: -len(suffix)]
+            break
+    return SYNONYMS.get(word, word)
 
 
 def stems(text: str) -> list[str]:
     """Content words of a text (no stop words), stemmed. Repeated words are kept (BM25 needs the counts)."""
     return [stem(word) for word in words(text) if word not in STOPWORDS and len(word) > 1]
+
+
+def expand_query(question: str) -> str:
+    """The question plus the manual's wording for everyday words it uses ("charger" → "power adapter")."""
+    extra = [EXPANSIONS[word] for word in dict.fromkeys(words(question)) if word in EXPANSIONS]
+    return f"{question} ({'; '.join(extra)})" if extra else question
 
 
 def coverage(question_stems: frozenset[str], text: str) -> float:

@@ -21,12 +21,16 @@ ROW_MAX_CHARS = 84
 MIN_TABLE_ROWS = 3
 _SECTION_TITLE = re.compile(r"^\d{1,2}\.\s+\S[^.!?]*$")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\[])")
+# A warning ("Do NOT turn off ...") and a short fragment ("Settings are kept.", "The update takes about 5 minutes.")
+# belong to the sentence before them: alone they lose what they refer to.
+MAX_FRAGMENT_WORDS = 6
+_WARNING = re.compile(r"^(?:do not|never|warning|caution)\b", re.IGNORECASE)
 _WORD = re.compile(r"[a-z0-9]+(?:\.[0-9]+)*")
 
 
 @dataclass(frozen=True)
 class Unit:
-    text: str
+    text: str  # what an answer quotes
     kind: str  # "sentence" | "row"
 
 
@@ -48,7 +52,13 @@ def split_units(text: str) -> list[Unit]:
     def flush_prose() -> None:
         if prose:
             joined = " ".join(prose)
-            units.extend(Unit(sentence.strip(), "sentence") for sentence in _SENTENCE_END.split(joined))
+            sentences: list[str] = []
+            for sentence in (part.strip() for part in _SENTENCE_END.split(joined)):
+                if sentences and (_WARNING.match(sentence) or len(sentence.split()) <= MAX_FRAGMENT_WORDS):
+                    sentences[-1] = f"{sentences[-1]} {sentence}"
+                else:
+                    sentences.append(sentence)
+            units.extend(Unit(sentence, "sentence") for sentence in sentences)
             prose.clear()
 
     index = 0
