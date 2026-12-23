@@ -14,6 +14,9 @@
 
 import logging
 import re
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -70,6 +73,12 @@ class ChatOutcome:
     pii_masked: list[str] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)
     routing: RoutingDecision | None = None
+    # Observability (numbers only, never text): seconds per stage that ran (input_guard, triage, retrieval,
+    # generation, output_guard), chunks retrieved and the best evidence score (None when nothing was retrieved).
+    timings: dict[str, float] = field(default_factory=dict)
+    masked_types: list[str] = field(default_factory=list)  # PII types masked, also when the input was then blocked
+    chunks: int = 0
+    evidence_score: float | None = None
 
 
 ROUTING_MESSAGES = {
@@ -80,6 +89,15 @@ ROUTING_MESSAGES = {
     "Human Resources": "Este assunto é de recursos humanos. Encaminhamos o chamado para o RH.",
     "General Inquiry": "Encaminhamos o chamado para a equipe de atendimento geral.",
 }
+
+
+@contextmanager
+def _stage(timings: dict[str, float], name: str) -> Iterator[None]:
+    started = time.perf_counter()
+    try:
+        yield
+    finally:
+        timings[name] = time.perf_counter() - started
 
 
 def _excerpt(text: str) -> str:
@@ -119,18 +137,28 @@ class SupportChatService:
         return self.llm is not None
 
     def answer(self, question: str, predictor: TriagePredictor) -> ChatOutcome:
-        masked = mask_pii(question)
-        text = masked.text
-        # Guard the raw text first: masking rewrites it and must never hide an injection. The masked text is
-        # checked too, so obfuscation that only masking resolves is still seen.
-        guard = check_input(question)
-        if not guard.blocked and text != question:
-            guard = check_input(text)
+        timings: dict[str, float] = {}
+        with _stage(timings, "input_guard"):
+            masked = mask_pii(question)
+            text = masked.text
+            # Guard the raw text first: masking rewrites it and must never hide an injection. The masked text is
+            # checked too, so obfuscation that only masking resolves is still seen.
+            guard = check_input(question)
+            if not guard.blocked and text != question:
+                guard = check_input(text)
         if guard.blocked:
             logger.info("chat blocked reason=%s", guard.reason)
-            return ChatOutcome(status="blocked", answer=guard.message, blocked=True, reason=guard.reason)
+            return ChatOutcome(
+                status="blocked",
+                answer=guard.message,
+                blocked=True,
+                reason=guard.reason,
+                masked_types=masked.found,
+                timings=timings,
+            )
 
-        prediction = predictor.predict(text)
+        with _stage(timings, "triage"):
+            prediction = predictor.predict(text)
         outcome = ChatOutcome(
             status="answered",
             answer="",
@@ -138,8 +166,13 @@ class SupportChatService:
             confidence=round(prediction.confidence, 4),
             pii_masked=masked.found,
             flags=["INPUT_PII_MASKED"] if masked.found else [],
+            masked_types=masked.found,
+            timings=timings,
         )
-        hits = self.index.search(text, k=self.top_k)
+        with _stage(timings, "retrieval"):
+            hits = self.index.search(text, k=self.top_k)
+        outcome.chunks = len(hits)
+        outcome.evidence_score = round(max(hit.relevance for hit in hits), 4) if hits else None
         intent = ticket_intent(text) if self.intent_routing else None
         outcome.routing = decide_route(
             prediction,
@@ -177,11 +210,13 @@ class SupportChatService:
 
         if self.llm is None:
             raise LLMUnavailableError("LLM não configurado: defina GOOGLE_API_KEY (ou OPENAI_API_KEY e LLM_PROVIDER).")
-        raw_answer = (ANSWER_PROMPT | self.llm | StrOutputParser()).invoke(
-            {"context": format_context(hits), "question": text}
-        )
+        with _stage(timings, "generation"):
+            raw_answer = (ANSWER_PROMPT | self.llm | StrOutputParser()).invoke(
+                {"context": format_context(hits), "question": text}
+            )
         cited_excerpts = {hit.page: hit.document.page_content for hit in hits}
-        checked = check_output(raw_answer, SYSTEM_PROMPT_MARKERS, NOT_FOUND_ANSWER, cited_excerpts, POLICY_REFUSAL)
+        with _stage(timings, "output_guard"):
+            checked = check_output(raw_answer, SYSTEM_PROMPT_MARKERS, NOT_FOUND_ANSWER, cited_excerpts, POLICY_REFUSAL)
         outcome.flags += checked.result.flags
         if checked.result.blocked:
             outcome.status, outcome.answer = "blocked", checked.result.message

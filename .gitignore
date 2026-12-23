@@ -20,6 +20,8 @@ data/processed/*
 
 # MLflow local tracking (SQLite + artifacts, ~180 MB)
 artifacts/mlflow/*
+artifacts/monitoring/*
+!artifacts/monitoring/.gitkeep
 mlruns/
 !artifacts/mlflow/.gitkeep
 

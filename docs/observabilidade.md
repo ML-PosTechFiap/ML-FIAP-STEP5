@@ -1,0 +1,80 @@
+# Observabilidade do /chat
+
+O pipeline RAG (guardrail de entrada, triagem, retrieval, geração, guardrail de saída) emite três coisas, **sem nunca registrar o texto da pergunta, da resposta ou dados pessoais**:
+
+1. **Métricas Prometheus** em `GET /metrics`.
+2. **Logs JSON** com `request_id`.
+3. **Log de interações** (JSONL, opcional) que alimenta o job de drift e qualidade com Evidently + MLflow.
+
+## O que nunca sai da requisição
+
+Só números e códigos de vocabulário fixo (status, motivo do guardrail, nome da etapa, tipo de PII). Não há pergunta, resposta, trecho do manual, e-mail, telefone nem hash da pergunta. "Perguntas anonimizadas" foi resolvido como **perguntas reduzidas a descritores numéricos** (nº de caracteres e palavras, proporção de maiúsculas e de símbolos). PII mascarado vira só uma **contagem** e uma lista de tipos (`EMAIL`, `PHONE`...). Mensagens de exceção também não vão para o log (só o tipo).
+
+## 1. Métricas (`GET /metrics`)
+
+Formato texto do Prometheus. O registro é por aplicação, então cada `create_app` começa do zero.
+
+| Métrica | Tipo | Rótulos | Como ler |
+|---|---|---|---|
+| `copilot_chat_requests_total` | contador | `status` (answered, blocked, out_of_scope, not_found, routed, unavailable, error) | Volume e mistura de desfechos |
+| `copilot_chat_refusals_total` | contador | `reason` (código do guardrail, ex. `RETRIEVAL_OUT_OF_SCOPE`, `ANSWER_NOT_FOUND`) | Por que o copiloto recusou ou bloqueou |
+| `copilot_chat_rate_limited_total` | contador | | Respostas 429 |
+| `copilot_chat_pii_masked_total` | contador | `type` | Quantos dados pessoais foram mascarados (só a contagem) |
+| `copilot_chat_stage_seconds` | histograma | `stage` (input_guard, triage, retrieval, generation, output_guard) | Latência por etapa. `triage` é extra em relação às quatro pedidas |
+| `copilot_chat_request_seconds` | histograma | | Latência total do `/chat` |
+| `copilot_chat_retrieved_chunks` | histograma | | Quantos trechos o retrieval devolveu |
+| `copilot_chat_evidence_score` | histograma | | Score de evidência (melhor trecho). Queda sustentada indica perguntas fora do manual ou índice defasado |
+| `copilot_rag_ready`, `copilot_llm_configured`, `copilot_triage_model_loaded`, `copilot_manual_chunks` | gauge | | Prontidão, atualizada a cada scrape |
+
+Exemplos de consulta (PromQL):
+
+    histogram_quantile(0.95, sum by (le, stage) (rate(copilot_chat_stage_seconds_bucket[5m])))
+    sum by (reason) (rate(copilot_chat_refusals_total[1h]))
+    sum(rate(copilot_chat_requests_total{status="out_of_scope"}[1h])) / sum(rate(copilot_chat_requests_total[1h]))
+
+**Exposição:** `/metrics` não tem rate limit e não aparece no Swagger. Exponha só na rede interna (scrape do Prometheus/ADOT na VPC), nunca pelo WAF/ALB público.
+
+## 2. Logs estruturados
+
+Cada linha é um JSON com `ts`, `level`, `logger`, `request_id`, `message` e campos extras. A requisição `chat_request` traz `status`, `reason`, `category`, `chunks`, `evidence_score`, `pii_count`, `total_ms` e `stage_ms`.
+
+- `request_id`: vem do cabeçalho `X-Request-ID` se casar com `[A-Za-z0-9._-]{1,64}`; senão a API gera um uuid4. É devolvido no mesmo cabeçalho da resposta, então dá para correlacionar um chamado do usuário com a linha de log.
+- Nível: `LOG_LEVEL` (padrão `INFO`).
+
+## 3. Log de interações e job de drift/qualidade
+
+O log fica **desligado por padrão**. Para ligar:
+
+    INTERACTION_LOG_PATH=artifacts/monitoring/interactions.jsonl uv run uvicorn api.main:app
+
+Cada linha (arquivo com permissão 0600) tem: `ts`, `request_id`, `status`, `reason`, `category`, `confidence`, `to_rag`, `routing_reason`, `best_score`, `evidence_score`, `chunks`, `pii_count`, `pii_types`, `char_count`, `word_count`, `uppercase_ratio`, `symbol_ratio`, `total_ms`, `stage_ms`, `llm`. Qualquer outra chave é descartada na escrita e na leitura. Falha de escrita nunca derruba o `/chat`.
+
+Rodar o job (precisa do grupo `monitoring`, que não vai nas imagens Docker; rode local ou no CI):
+
+    uv sync --group monitoring
+    uv run python scripts/monitor_interactions.py --log artifacts/monitoring/interactions.jsonl
+
+| Opção | Padrão | Função |
+|---|---|---|
+| `--log` | | Log atual (obrigatório) |
+| `--reference-log` | | Log de referência. Sem ele, divide o log por tempo |
+| `--reference-fraction` | 0.5 | Fração mais antiga usada como referência |
+| `--min-rows` | 20 | Mínimo de interações para o relatório fazer sentido |
+| `--out-dir` | `artifacts/monitoring` | Saída |
+| `--no-mlflow` | | Não registra no MLflow |
+
+Saídas: `interactions_report.html` (Evidently), `interactions_summary.json` e uma execução no MLflow, experimento **`interaction-monitoring`**, com parâmetros, métricas e os dois arquivos como artefatos. Os dois arquivos ficam em `artifacts/monitoring/` (ignorado pelo git).
+
+**Como ler.** O Evidently compara referência × atual coluna a coluna (K-S para numéricas, teste z para categóricas, p < 0,05). O dataset entra em drift quando pelo menos 50% das colunas derivam. Colunas com menos de 5 valores são puladas e listadas em `skipped_columns`. No MLflow:
+
+- `dataset_drift`, `drift_share`, `drifted_columns`: o veredito geral.
+- `drifted_<coluna>` e `score_<coluna>`: qual coluna mudou.
+- `reference_*` e `current_*`: taxas de recusa, bloqueio, fora de escopo, "não encontrado", roteamento, resposta e PII, mais p50/p95 de latência, evidência e confiança.
+
+Sinais típicos: `evidence_score` caindo e `refusal_rate` subindo (perguntas fora do manual ou índice desatualizado); `char_count` mudando (canal novo ou truncamento); `ms_generation` subindo (provedor do LLM lento).
+
+**Limites.** O job usa só descritores numéricos, então não detecta mudança de *assunto* das perguntas; para isso é preciso avaliar com o conjunto rotulado (`scripts/evaluate_rag.py`). Os testes usam dados sintéticos com semente fixa; ainda não há tráfego real para calibrar limiares.
+
+## Testes
+
+`tests/unit/test_observability.py`, `tests/unit/test_interaction_monitoring.py`, `tests/api/test_observability.py`: métricas por desfecho, ausência de texto e PII em `/metrics`, logs e arquivos, `request_id`, 429/503, o log de interações e o job (drift detectado, controle sem drift, execução no MLflow).
