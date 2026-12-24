@@ -5,17 +5,24 @@ anything new: comparing training rows with fresh rows would show "drift" even wi
 split was never seen by the model, so reference, control and current are comparable and drawn without overlap.
 """
 
+import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from src.config import SEED, TEST_SIZE
+from src.ml.training.dedup import grouped_holdout
 
 
-def test_split(data: pd.DataFrame) -> pd.DataFrame:
-    """The OLD random split of train.py (same seed, stratified), returns the test rows.
+def grouped_test_split(data: pd.DataFrame, groups: np.ndarray) -> pd.DataFrame:
+    """Group-deduplicated test split (no near-duplicate group crosses train/test)."""
+    _, test_idx = grouped_holdout(data["label"].to_numpy(), np.asarray(groups), test_size=TEST_SIZE, seed=SEED)
+    return data.iloc[test_idx].reset_index(drop=True)
 
-    Drift only needs a stable reference sample, so it keeps this split; the honest metrics use the grouped split.
-    """
+
+def test_split(data: pd.DataFrame, groups: np.ndarray | None = None) -> pd.DataFrame:
+    """Returns the held-out test split; uses grouped_test_split when `groups` is provided."""
+    if groups is not None:
+        return grouped_test_split(data, groups)
     _, test = train_test_split(data, test_size=TEST_SIZE, stratify=data["label"], random_state=SEED)
     return test.reset_index(drop=True)
 
