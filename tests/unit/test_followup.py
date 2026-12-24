@@ -14,8 +14,12 @@ def test_complete_question_is_never_rewritten():
 
 
 def test_without_history_is_standalone():
-    r = resolve("and what about the 2.4 band?", [], VOCAB)
-    assert r.status == "standalone" and r.question == "and what about the 2.4 band?"
+    r = resolve("How do I reset the router?", [], VOCAB)
+    assert r.status == "standalone" and r.question == "How do I reset the router?"
+
+
+def test_follow_up_without_history_is_ambiguous():
+    assert resolve("and what about the 2.4 band?", [], VOCAB).status == "ambiguous"
 
 
 def test_pronoun_follow_up_inherits_anchor():
@@ -109,3 +113,56 @@ def test_topic_drops_pii_placeholders_and_empty_verbs():
     assert "EMAIL" not in _topic("Send the report to [EMAIL] about the router", "and the warranty?")
     assert _topic("Where should I put the router?", "can I mount it on the wall?") == "router"
     assert "[" not in _topic("Call [PHONE] or [CPF] about the factory reset", "how long?")
+
+
+SHORT_VOCAB = VOCAB | {
+    "warranty",
+    "port",
+    "remote",
+    "management",
+    "guest",
+    "network",
+    "weight",
+    "speed",
+    "android",
+    "e202",
+    "e101",
+}
+WARRANTY = {"question": "How long is the warranty?", "answer": "A 2-year limited warranty. [page 15]"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "and the port?",
+        "and the weight?",
+        "and on Android?",
+        "and 5?",
+        "and E202?",
+        "and the deadline?",
+        "and the minimum length?",
+    ],
+)
+def test_short_questions_inherit_the_last_anchor(text):
+    resolved = resolve(text, [ANCHOR], SHORT_VOCAB)
+    assert resolved.status == "rewritten" and resolved.anchor
+
+
+def test_one_plain_word_unknown_to_the_manual_inherits_but_a_name_does_not():
+    assert resolve("and the deadline?", [WARRANTY], SHORT_VOCAB).status == "rewritten"
+    assert resolve("and on my iPhone?", [WARRANTY], SHORT_VOCAB).status == "standalone"
+    assert resolve("and on the Netgear router?", [WARRANTY], SHORT_VOCAB).status == "standalone"
+
+
+def test_two_unknown_words_are_a_topic_of_their_own():
+    assert resolve("and how do I change the oil in my car?", [ANCHOR], SHORT_VOCAB).status == "standalone"
+    assert resolve("and the recipe for chocolate cake?", [ANCHOR], SHORT_VOCAB).status == "standalone"
+
+
+def test_single_digit_replaces_the_number_of_the_anchor():
+    band = {"question": "What is the speed of the 2.4 GHz band?", "answer": "574 Mbps. [page 6]"}
+    assert resolve("and 5?", [band], SHORT_VOCAB).question == "What is the speed of the 5 GHz band?"
+
+
+def test_short_question_without_anchor_is_ambiguous():
+    assert resolve("and the deadline?", [], SHORT_VOCAB).status == "ambiguous"

@@ -35,6 +35,7 @@ MAX_HISTORY_TURNS = 3
 MAX_OWN_TERMS = 3  # a follow-up has at most this many content words of its own
 ANCHOR_SEPARATOR = " — "
 MIN_ANCHOR_CHARS = 20
+MAX_UNKNOWN_WORDS = 1  # plain words of a follow-up that the manual lacks ("the deadline"); more is a topic of its own
 
 FollowupStatus = Literal["standalone", "rewritten", "ambiguous"]
 
@@ -403,7 +404,7 @@ def _turn_parts(turn: Mapping[str, Any] | Turn) -> Turn:
 
 def _content_words(tokens: list[str]) -> list[str]:
     """The words of a question that are neither function words, references nor fillers."""
-    return [token for token in tokens if token not in _NONCONTENT and len(token) >= 2]
+    return [token for token in tokens if token not in _NONCONTENT and (len(token) >= 2 or token.isdigit())]
 
 
 def _is_demonstrative_pronoun(tokens: list[str]) -> bool:
@@ -423,14 +424,39 @@ def _has_designator(tokens: list[str]) -> bool:
     )
 
 
-def _unknown_terms(content: list[str], vocabulary: frozenset[str]) -> bool:
-    """Some content word (not a plain number) is not in the manual: the question has a topic of its own."""
+# Generic attributes ("the minimum length"): they qualify a topic, so they never count as a topic of their own.
+_ATTRIBUTES = frozenset(["minimum", "maximum", "length", "size", "amount", "limit"])
+
+
+def _unknown_terms(content: list[str], vocabulary: frozenset[str]) -> list[str]:
+    """The content words (not plain numbers) that the manual does not know."""
     if not vocabulary:
-        return False
+        return []
     known = _vocabulary_stems(vocabulary)
+    unknown = []
     for word in content:
+        if word in _ATTRIBUTES or _NUMERIC_TOKEN.match(word):
+            continue
         parts = [part for part in re.split(r"[-!.]", word) if part]
         if not all(part in known or stem(part) in known for part in parts):
+            unknown.append(word)
+    return unknown
+
+
+# Client devices and brands people name in a short question ("and on my iPhone?"): never a plain word of the manual.
+_DEVICE_NAMES = frozenset(
+    ["iphone", "ipad", "mac", "macbook", "pc", "laptop", "tv", "console", "xbox", "playstation", "printer", "alexa"]
+)
+
+
+def _is_name(word: str, question: str) -> bool:
+    """The unknown word names something (a device, a brand, a model): typed with a capital letter inside the sentence,
+    a known client device, or with digits or hyphens. A plain lower-case word ("deadline") only lacks a place in the
+    manual."""
+    if word in _DEVICE_NAMES or any(char.isdigit() for char in word) or "-" in word:
+        return True
+    for match in re.finditer(r"\b" + re.escape(word) + r"\b", unicodedata.normalize("NFKD", question), re.IGNORECASE):
+        if match.group(0)[0].isupper() and match.start() > 0 and match.group(0) != match.group(0).lower():
             return True
     return False
 
@@ -524,8 +550,11 @@ def _classify(question: str, vocabulary: frozenset[str]) -> Literal["standalone"
             return "standalone"  # "Does it support MU-MIMO?": complete, the pronoun does not make it a follow-up
     if _has_designator(rest):
         return "standalone"  # "Wi-Fi 7", "channel 36": a name or version of its own, inheriting could misattribute it
-    if _unknown_terms(content, vocabulary):
-        return "standalone"  # a topic of its own that the manual does not know: the guards decide, nothing inherited
+    unknown = _unknown_terms(content, vocabulary)
+    if len(unknown) > MAX_UNKNOWN_WORDS or any(_is_name(word, question) for word in unknown):
+        # A topic of its own that the manual does not know: the guards decide, nothing inherited. One plain
+        # word that the manual lacks ("and the deadline?") is not a topic: the follow-up inherits, retrieval decides.
+        return "standalone"
     if marker and not content and not any(token in _WH for token in rest):
         return "ambiguous"  # "and what about that?"
     return "followup"

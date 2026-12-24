@@ -1274,6 +1274,54 @@ def followup_metrics(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def followup_decision_metrics(frame: pd.DataFrame, n_boot: int = 2000, seed: int = 42) -> pd.DataFrame:
+    """Per split (and "all"): the strict outcome of every case, with a 95% bootstrap interval over the cases.
+
+    A case is correct when an `answer` case is answered with every expected term (answer_hit) or a `refuse` case is
+    not answered. Accuracy is the share of correct cases. F1 macro is over the two decisions (answer, refuse): the
+    predicted decision is the expected one when the case is correct and the opposite one when it is not, so a case that
+    was answered without the expected terms counts as a miss. answer_hit (the target metric of the set) is the share of
+    correct cases among the `answer` ones. The interval resamples cases, the set is small: read it as wide."""
+    rng = np.random.default_rng(seed)
+
+    def f1_macro(expected: np.ndarray, correct: np.ndarray) -> float:
+        score = []
+        for label in (True, False):  # True = "answer"
+            predicted = np.where(correct, expected, ~expected)
+            tp = float(np.sum((predicted == label) & (expected == label)))
+            fp = float(np.sum((predicted == label) & (expected != label)))
+            fn = float(np.sum((predicted != label) & (expected == label)))
+            score.append(0.0 if tp == 0 else 2 * tp / (2 * tp + fp + fn))
+        return float(np.mean(score))
+
+    def stats(expected: np.ndarray, correct: np.ndarray) -> tuple[float, float, float]:
+        wants = expected
+        hit = float(correct[wants].mean()) if wants.any() else float("nan")
+        return float(correct.mean()), f1_macro(expected, correct), hit
+
+    rows = []
+    for name, part in [("all", frame)] + [(split, frame[frame["split"] == split]) for split in FOLLOWUP_SPLITS]:
+        if not len(part):
+            continue
+        expected = (part["expect"] == "answer").to_numpy()
+        correct = np.where(expected, part["answer_hit"].to_numpy(), ~part["answered"].to_numpy()).astype(bool)
+        point = stats(expected, correct)
+        draws = np.array(
+            [
+                stats(expected[idx], correct[idx])
+                for idx in (rng.integers(0, len(part), len(part)) for _ in range(n_boot))
+            ]
+        )
+        low, high = np.nanpercentile(draws, [2.5, 97.5], axis=0)
+        row = {"split": name, "n": len(part)}
+        for position, metric in enumerate(("accuracy", "f1_macro", "answer_hit")):
+            row[metric] = point[position]
+            row[f"{metric}_low"] = float(low[position])
+            row[f"{metric}_high"] = float(high[position])
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def parse_followup_splits(text: str) -> tuple[str, ...]:
     """ "dev,holdout" -> ("dev", "holdout"). Raises ValueError for an unknown or empty name."""
     names = tuple(name.strip() for name in text.split(",") if name.strip())
@@ -1300,6 +1348,8 @@ def run_followups(
     print("answer_hit: share of 'answer' cases (rewrite + standalone) whose answer has all expected terms.")
     print("wrong_evidence: share of 'refuse' cases (out_of_scope, near_domain, ambiguous) answered from the manual.")
     print(followup_metrics(frame).round(3).to_string(index=False))
+    print("strict outcome per case (95% bootstrap interval over the cases; the sets are small, the intervals wide):")
+    print(followup_decision_metrics(frame).round(3).to_string(index=False))
     if details:
         bad = frame[
             ((frame["expect"] == "answer") & ~frame["answer_hit"]) | ((frame["expect"] == "refuse") & frame["answered"])

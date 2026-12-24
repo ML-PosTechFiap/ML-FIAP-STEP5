@@ -22,7 +22,9 @@ def cases():
 
 
 def test_set_is_large_enough_and_half_is_holdout(cases):
-    first = [case for case in cases if case.split in ("dev", "holdout")]
+    # The original set (fu-01..fu-75) was written half dev, half holdout. The short and near-domain cases added to dev
+    # later (fu-76 onwards, see docs/followup-contract.md) are extra dev material and do not count for the balance.
+    first = [case for case in cases if case.split in ("dev", "holdout") and int(case.id.split("-")[1]) <= 75]
     holdout = [case for case in first if case.split == "holdout"]
     assert len(first) >= 40
     assert abs(len(holdout) - len(first) / 2) <= 2
@@ -144,3 +146,31 @@ def test_cli_exits_with_an_error_on_an_invalid_split(monkeypatch, capsys):
     with pytest.raises(SystemExit) as exit_info:
         main()
     assert exit_info.value.code == 2 and "invalid split" in capsys.readouterr().err
+
+
+def test_short_and_near_domain_dev_cases_are_hand_labelled_dev_only(cases):
+    added = [case for case in cases if int(case.id.split("-")[1]) > 75]
+    assert len(added) >= 30 and {case.split for case in added} == {"dev"}
+    assert {"rewrite", "standalone", "near_domain", "ambiguous", "out_of_scope"} <= {case.kind for case in added}
+    assert sum(len(case.question.split()) <= 4 for case in added if case.kind == "rewrite") >= 8
+
+
+def test_decision_metrics_are_strict_and_have_an_interval():
+    import pandas as pd
+
+    from src.rag.evaluation import followup_decision_metrics
+
+    frame = pd.DataFrame(
+        {
+            "split": ["dev"] * 4,
+            "expect": ["answer", "answer", "refuse", "refuse"],
+            "answered": [True, True, False, True],
+            "answer_hit": [True, False, False, False],  # answered without the terms counts as a miss
+        }
+    )
+    row = followup_decision_metrics(frame, n_boot=200).set_index("split").loc["dev"]
+    assert row["accuracy"] == 0.5 and row["answer_hit"] == 0.5
+    assert 0.0 <= row["f1_macro_low"] <= row["f1_macro"] <= row["f1_macro_high"] <= 1.0
+    # deterministic for a given seed
+    again = followup_decision_metrics(frame, n_boot=200).set_index("split").loc["dev"]
+    assert again["accuracy_low"] == row["accuracy_low"]
