@@ -126,6 +126,7 @@ Cada modelo é uma execução no experimento `support-ticket-triage`, com parâm
 ### Limites conhecidos
 
 - **Portão de vazamento nos dados reais:** `pytest -m heavy` roda os 2 testes pesados (divisão real sem grupo cruzando treino e teste, e o conjunto externo sem hash igual nem similaridade ≥ 0,95 ao dataset). Ficam fora do `pytest` padrão por demorarem (carregam o modelo de embeddings); o relatório também grava `groups_crossing_train_test` medido a cada treino e o treino para se for diferente de 0.
+- **Tempo do build no CI:** o treino roda dentro do `docker build` (cerca de 20 min a frio, com 7 candidatos em dois splits). Só o campeão é registrado como modelo no MLflow e a camada de treino só depende de `src/`, `scripts/`, `manuals/`, `data/` e `pyproject.toml`; mudanças em frontend, API, docs ou testes reaproveitam o cache.
 
 - O dataset é sintético e com poucos sinais por texto: o teto honesto está perto de 0,3 de F1 macro, e Customer Service, IT Support e Product Support se confundem (rótulos sobrepostos). Não medimos o teto teórico.
 - O limiar de 0,85 é uma escolha; em 0,80 um único grupo ocupa 55% do dataset (divisão inutilizável) e em 0,90 sobra mais vazamento. O F1 fica em 0,28–0,32 nos três (docs/dataset.md). Grupos acima de 3% das linhas vão sempre ao treino (sem isso um grupo de 1.634 chamados ocupava 69% do teste); o teste fica com 17,8% das linhas em vez de 20%.
