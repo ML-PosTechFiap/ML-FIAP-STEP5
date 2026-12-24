@@ -182,6 +182,9 @@ export interface EvaluationPart {
   n: number;
   f1_macro: Interval;
   accuracy?: Interval;
+  /** What the bootstrap resampled: whole groups of near-duplicates or single rows. */
+  unit?: "group" | "row";
+  n_groups?: number;
 }
 
 /** The external set may be missing: then `available` is false and there are no numbers. */
