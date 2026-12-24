@@ -282,7 +282,7 @@ Os números desta seção vêm destes comandos, rodados no repositório (offline
 | `... --bootstrap` | bootstrap pareado de cada chunking contra 800/150 |
 | `... --compare-retrieval` | bootstrap pareado: híbrido menos denso, em 800/150 |
 | `... --answers` | `answer_hit` do respondedor offline, pelo mesmo serviço do `/chat` |
-| `... --followup [--rewriter none\|oracle\|followup] [--splits dev,holdout,holdout_v2] [--details]` | perguntas de seguimento com `history` (`data/eval/followup.json`, 75 casos: dev 27, holdout 26, holdout_v2 22; os holdouts não servem para calibrar); contrato em `docs/followup-contract.md` |
+| `... --followup [--rewriter none\|oracle\|followup] [--splits dev,holdout,holdout_v2] [--details]` | perguntas de seguimento com `history` (`data/eval/followup.json`, 105 casos: dev 57, holdout 26, holdout_v2 22; os holdouts não servem para calibrar); contrato em `docs/followup-contract.md` |
 | `... --routing` | roteamento do `/chat` e varredura de regras alternativas |
 | `... --hard-cases [--details]` | outro produto, aparelhos clientes, perguntas curtas e chamados de outras equipes, antes e depois, pelo serviço completo |
 | `... --questions arquivo.json [--details]` | as mesmas métricas sobre um arquivo de perguntas externo |
@@ -608,3 +608,17 @@ HF_HUB_OFFLINE=1 uv run python -m src.rag.quality_report --no-holdout   # sem ho
 - Na 1ª execução não existe `previous.json`: a tela mostra só os valores atuais, sem variação (a API devolve `previous: null`).
 - Se o `report.json` atual não for um relatório válido (JSON quebrado ou sem os campos obrigatórios), ele não é copiado e o `previous.json` anterior é mantido.
 - Só as duas últimas execuções ficam guardadas. O gerador nunca escreve `null` nos campos que a API exige (`inputs.file`, `inputs.sha256`, `threshold_sweep.rows[].false_refusal`): sem holdout, a entrada ignorada usa texto vazio e `skipped: true`; sem perguntas do manual, a varredura do limiar fica sem linhas. Um relatório fora do schema responde 503 em `/demo/quality`.
+
+### Follow-up: antes e depois (F1/accuracy estritos, IC 95%)
+
+O "0,600" do holdout_v2 era `answer_hit` com `--rewriter none`; com o rewriter `followup` (PR #18) subiu a 0,667. Agora o relatório também traz accuracy e F1 macro por decisão (responder × recusar), com bootstrap sobre os casos (2000 reamostragens, semente 42). Detector e guarda de escopo foram calibrados **só no dev** (30 casos novos rotulados à mão: perguntas curtas e quase-domínio como Wi-Fi 7, IPv6, preço).
+
+| split | métrica | antes | depois |
+|---|---|---|---|
+| dev (57; antes medido nos mesmos 57) | answer_hit | ver git: falhava em prazo, "and 5?", "minimum length", Wi-Fi 7/6E, preço | 0,972 [0,909; 1,0] |
+| dev | accuracy / F1 macro | n/d | 0,982 [0,947; 1,0] / 0,981 [0,938; 1,0] |
+| holdout_v2 (22, cego) | answer_hit | 0,667 [0,429; 0,889] | 0,667 [0,429; 0,889] |
+| holdout_v2 | accuracy / F1 macro | 0,727 [0,545; 0,909] / 0,718 [0,499; 0,902] | 0,727 / 0,718 (sem mudança) |
+| holdout v1 (só monitor) | answer_hit | 0,722 | 0,722 |
+
+Limite honesto: o ganho no dev **não se transferiu** ao holdout_v2 (nada mudou nele, medido uma vez, sem olhar casos). O F1 macro estrito de 0,718 passa de 0,70, mas o IC vai de 0,50 a 0,90 (n=22) e já era 0,718 antes: não é prova de melhora. O `answer_hit` do v2 continua 0,667 (10 de 15; 1 caso vale 0,067).

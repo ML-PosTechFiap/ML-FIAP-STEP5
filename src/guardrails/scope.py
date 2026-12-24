@@ -40,6 +40,20 @@ DEVICE_SETTINGS_MESSAGE = (
     "Este manual cobre apenas o roteador Orbitlink AX3000: pergunte sobre o roteador ou fale com o suporte."
 )
 
+UNSUPPORTED_FEATURE_MESSAGE = (
+    "Não encontrei esse assunto no manual. O Orbitlink AX3000 é um roteador Wi-Fi 6 (802.11ax) e o manual não cobre "
+    "outros padrões ou protocolos que ele cita: reformule ou fale com o suporte."
+)
+# The one Wi-Fi generation the manual documents (chapter 13: "Wi-Fi 6 (802.11ax)"). Another generation or amendment
+# ("Wi-Fi 7", "Wi-Fi 6E", "802.11be") is a question about a router the manual does not describe, even if the words
+# around it are the manual's.
+_MANUAL_WIFI_GENERATION = "6"
+_MANUAL_WIFI_AMENDMENT = "ax"
+_WIFI_GENERATION = re.compile(r"\bwi-?fi\s*(\d+e?)\b")
+_WIFI_AMENDMENT = re.compile(r"\b802\.11\s*([a-z]+)\b")
+_IP_PROTOCOL = re.compile(r"\bipv\d\b")
+_PRICE = re.compile(r"\b(?:prices?|pricing)\b")  # the manual has no commercial data
+
 _OWN_PRODUCT = re.compile(r"\b(?:orbitlink|ax3000)\b")
 _ROUTER_NAMED = re.compile(r"\b(?:router|modem|mesh|extender|orbitlink|ax3000)\b")
 
@@ -117,7 +131,7 @@ _COMMON_NAMES = frozenset(
 
 @dataclass(frozen=True)
 class ScopeFinding:
-    kind: str  # "product" | "device_settings"
+    kind: str  # "product" | "device_settings" | "unsupported"
     matched: str
 
 
@@ -146,6 +160,9 @@ def find_foreign_product(text: str, vocabulary: Collection[str] = frozenset()) -
     not judged."""
     text = _normalise(text)
     lowered = text.casefold()
+    unsupported = find_unsupported_feature(lowered, vocabulary)
+    if unsupported is not None:
+        return unsupported
     if _OWN_PRODUCT.search(lowered):
         return None
     for pattern in (_NETWORK_BRANDS, _AMBIGUOUS_BRANDS, _OTHER_TOPICS):
@@ -179,6 +196,26 @@ def find_foreign_product(text: str, vocabulary: Collection[str] = frozenset()) -
     return ScopeFinding("product", named[1]) if named else None
 
 
+def find_unsupported_feature(lowered: str, vocabulary: Collection[str] = frozenset()) -> ScopeFinding | None:
+    """A Wi-Fi generation, 802.11 amendment, IP protocol or price that the manual does not cover ("Wi-Fi 7",
+    "802.11be", "IPv6", "the price"). Lexical on purpose: it is the near-domain case the relevance guardrail cannot see,
+    because the rest of the question ("does it support ...?") is made of the manual's own words. `lowered` is the
+    question in lower case."""
+    match = _WIFI_GENERATION.search(lowered)
+    if match and match.group(1) != _MANUAL_WIFI_GENERATION:
+        return ScopeFinding("unsupported", match.group(0))
+    match = _WIFI_AMENDMENT.search(lowered)
+    if match and match.group(1) != _MANUAL_WIFI_AMENDMENT:
+        return ScopeFinding("unsupported", match.group(0))
+    match = _IP_PROTOCOL.search(lowered)
+    if match and (not vocabulary or match.group(0) not in vocabulary):
+        return ScopeFinding("unsupported", match.group(0))
+    match = _PRICE.search(lowered)
+    if match and match.group(0) not in vocabulary:
+        return ScopeFinding("unsupported", match.group(0))
+    return None
+
+
 def _first_name(text: str, matches: list[re.Match[str]], vocabulary: Collection[str]) -> tuple[int, str] | None:
     """The first capitalised word that is neither at the start of a sentence nor known (a manual or common word)."""
     for position, match in enumerate(matches):
@@ -200,5 +237,8 @@ def check_product_scope(text: str, vocabulary: Collection[str] = frozenset()) ->
     finding = find_foreign_product(text, vocabulary)
     if finding is None:
         return GuardrailResult.ok()
-    message = DEVICE_SETTINGS_MESSAGE if finding.kind == "device_settings" else OUT_OF_PRODUCT_MESSAGE
+    message = {
+        "device_settings": DEVICE_SETTINGS_MESSAGE,
+        "unsupported": UNSUPPORTED_FEATURE_MESSAGE,
+    }.get(finding.kind, OUT_OF_PRODUCT_MESSAGE)
     return GuardrailResult.block(Reason.OUT_OF_SCOPE, message)

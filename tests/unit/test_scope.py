@@ -86,7 +86,7 @@ def test_names_and_model_codes_are_not_judged_without_a_vocabulary():
     assert other_product("My Netgear is red") == "netgear"
 
 
-@pytest.mark.parametrize("code", ["WPA3", "IPv6", "AX3000", "E102", "2.4 GHz", "5GHz"])
+@pytest.mark.parametrize("code", ["WPA3", "AX3000", "E102", "2.4 GHz", "5GHz"])
 def test_standards_and_manual_codes_are_not_model_codes(code):
     assert other_product(f"Does it support {code}? Check the router", VOCABULARY) is None
     assert other_product(f"How do I enable {code} on it", VOCABULARY) is None
@@ -94,8 +94,19 @@ def test_standards_and_manual_codes_are_not_model_codes(code):
 
 def test_the_manual_questions_are_never_refused_by_scope(manual_words):
     questions = [question for question, _ in EVAL_QUESTIONS] + [question for question, _ in SHORT_QUESTIONS]
-    questions += NEAR_DOMAIN_QUESTIONS + NON_TECHNICAL_QUESTIONS
+    questions += NON_TECHNICAL_QUESTIONS
     assert [q for q in questions if other_product(q, manual_words)] == []
+
+
+def test_near_domain_questions_the_lexical_rule_catches(manual_words):
+    """Wi-Fi 7, IPv6 and the price are refused by the scope guardrail; the others (VPN, OpenWrt, port forwarding,
+    Bluetooth, the best provider) still depend on the relevance guardrail and the prompt's "not found" answer."""
+    refused = {q for q in NEAR_DOMAIN_QUESTIONS if other_product(q, manual_words)}
+    assert refused == {
+        "Does the router support Wi-Fi 7?",
+        "Does the Orbitlink AX3000 support IPv6?",
+        "What is the price of the Orbitlink AX3000?",
+    }
 
 
 def test_the_other_product_lists_are_refused(manual_words):
@@ -169,3 +180,31 @@ def test_a_name_before_a_client_device_is_not_a_network_product():
         "My Windows laptop shows the router but cannot join",
     ):
         assert other_product(question, VOCABULARY) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Does the router support Wi-Fi 7?",
+        "and does it support Wi-Fi 6E?",
+        "Does the Orbitlink AX3000 support IPv6?",
+        "Is 802.11be supported?",
+        "What is the price of the Orbitlink AX3000?",
+    ],
+)
+def test_near_domain_features_are_refused_even_naming_the_product(question):
+    finding = find_foreign_product(question, VOCABULARY)
+    assert finding is not None and finding.kind == "unsupported"
+    assert check_product_scope(question, VOCABULARY).blocked
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Is the Wi-Fi 6 (802.11ax) standard supported?",
+        "How fast is the 5 GHz band?",
+        "Does it support WPA3 and MU-MIMO?",
+    ],
+)
+def test_the_documented_standard_is_not_unsupported(question):
+    assert find_foreign_product(question, VOCABULARY) is None

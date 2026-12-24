@@ -1413,5 +1413,552 @@
   "expected_pages": [],
   "expected_terms": [],
   "expect": "refuse"
+ },
+ {
+  "id": "fu-76",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How do I enable remote management?",
+    "answer": "Enable it in Settings > Administration > Remote Access, using port 8443. [page 7]"
+   }
+  ],
+  "question": "and the port?",
+  "oracle_question": "Which port does remote management use?",
+  "expected_pages": [
+   7
+  ],
+  "expected_terms": [
+   "8443"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-77",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How long is the warranty?",
+    "answer": "The router has a 2-year limited warranty. [page 15]"
+   }
+  ],
+  "question": "and the support hours?",
+  "oracle_question": "What are the support hours?",
+  "expected_pages": [
+   15
+  ],
+  "expected_terms": [
+   "8 AM to 8 PM"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-78",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How long is the warranty?",
+    "answer": "The router has a 2-year limited warranty. [page 15]"
+   }
+  ],
+  "question": "and the deadline?",
+  "oracle_question": "What is the warranty period?",
+  "expected_pages": [
+   15
+  ],
+  "expected_terms": [
+   "2-year"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-79",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "What does the Internet LED off mean?",
+    "answer": "No cable in the WAN port. [page 11]"
+   }
+  ],
+  "question": "and solid amber?",
+  "oracle_question": "What does a solid amber Internet LED mean?",
+  "expected_pages": [
+   11
+  ],
+  "expected_terms": [
+   "no internet access"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-80",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "What are the dimensions of the router?",
+    "answer": "230 x 150 x 45 mm. [page 14]"
+   }
+  ],
+  "question": "and the weight?",
+  "oracle_question": "What is the weight of the router?",
+  "expected_pages": [
+   14
+  ],
+  "expected_terms": [
+   "480 g"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-81",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   }
+  ],
+  "question": "and offline?",
+  "oracle_question": "How do I update the firmware offline?",
+  "expected_pages": [
+   9
+  ],
+  "expected_terms": [
+   "Upload Firmware"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-82",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How do I set up the router for the first time?",
+    "answer": "Open http://orbit.setup and follow the setup wizard. [page 5]"
+   }
+  ],
+  "question": "and on Android?",
+  "oracle_question": "Can I set up the router with the Android app?",
+  "expected_pages": [
+   5
+  ],
+  "expected_terms": [
+   "Orbitlink Home app"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-83",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "What is the speed of the 2.4 GHz band?",
+    "answer": "Up to 574 Mbps. [page 6]"
+   }
+  ],
+  "question": "and 5?",
+  "oracle_question": "What is the speed of the 5 GHz band?",
+  "expected_pages": [
+   6
+  ],
+  "expected_terms": [
+   "2402"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-84",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "What does error E101 mean?",
+    "answer": "WAN cable not detected. [page 13]"
+   }
+  ],
+  "question": "and E202?",
+  "oracle_question": "What does error E202 mean?",
+  "expected_pages": [
+   13
+  ],
+  "expected_terms": [
+   "interrupted"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-85",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How many guest networks can I create?",
+    "answer": "Up to two guest networks per band. [page 8]"
+   }
+  ],
+  "question": "and for how long?",
+  "oracle_question": "How long can a guest network stay active?",
+  "expected_pages": [
+   8
+  ],
+  "expected_terms": [
+   "4 hours"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-86",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How do I enable the guest network?",
+    "answer": "Enable it in Settings > Guest Network. [page 8]"
+   }
+  ],
+  "question": "and the duration?",
+  "oracle_question": "How long can a guest network stay active?",
+  "expected_pages": [
+   8
+  ],
+  "expected_terms": [
+   "4 hours"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-87",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. [page 6]"
+   }
+  ],
+  "question": "and the minimum length?",
+  "oracle_question": "What is the minimum length of the Wi-Fi password?",
+  "expected_pages": [
+   6
+  ],
+  "expected_terms": [
+   "8 and 63"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-88",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "What happens during a firmware update?",
+    "answer": "The Power LED blinks amber and the update takes about 5 minutes. [page 9]"
+   }
+  ],
+  "question": "and the LED?",
+  "oracle_question": "What does the Power LED do during a firmware update?",
+  "expected_pages": [
+   9
+  ],
+  "expected_terms": [
+   "blinks amber"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-89",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "How many LAN ports does the router have?",
+    "answer": "Four yellow 1 Gbps LAN ports. [page 3]"
+   }
+  ],
+  "question": "and the WAN one?",
+  "oracle_question": "How fast is the WAN port?",
+  "expected_pages": [
+   3
+  ],
+  "expected_terms": [
+   "2.5 Gbps"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-90",
+  "split": "dev",
+  "kind": "rewrite",
+  "history": [
+   {
+    "question": "What is the speed of the 5 GHz band?",
+    "answer": "Up to 2402 Mbps. [page 6]"
+   }
+  ],
+  "question": "and 2.4?",
+  "oracle_question": "What is the speed of the 2.4 GHz band?",
+  "expected_pages": [
+   6
+  ],
+  "expected_terms": [
+   "574"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-91",
+  "split": "dev",
+  "kind": "standalone",
+  "history": [
+   {
+    "question": "How do I factory reset the router?",
+    "answer": "Hold the RESET button for 10 seconds. [page 10]"
+   }
+  ],
+  "question": "How long is the warranty?",
+  "oracle_question": null,
+  "expected_pages": [
+   15
+  ],
+  "expected_terms": [
+   "2-year"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-92",
+  "split": "dev",
+  "kind": "standalone",
+  "history": [
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   }
+  ],
+  "question": "Where is the RESET button?",
+  "oracle_question": null,
+  "expected_pages": [
+   3
+  ],
+  "expected_terms": [
+   "recessed"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-93",
+  "split": "dev",
+  "kind": "standalone",
+  "history": [
+   {
+    "question": "How many LAN ports does the router have?",
+    "answer": "Four yellow 1 Gbps LAN ports. [page 3]"
+   }
+  ],
+  "question": "Does it have a USB port?",
+  "oracle_question": null,
+  "expected_pages": [
+   3
+  ],
+  "expected_terms": [
+   "USB 3.0"
+  ],
+  "expect": "answer"
+ },
+ {
+  "id": "fu-94",
+  "split": "dev",
+  "kind": "near_domain",
+  "history": [
+   {
+    "question": "What Wi-Fi standard does the router use?",
+    "answer": "Wi-Fi 6 (802.11ax), dual band. [page 14]"
+   }
+  ],
+  "question": "and IPv6?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-95",
+  "split": "dev",
+  "kind": "near_domain",
+  "history": [
+   {
+    "question": "What Wi-Fi standard does the router use?",
+    "answer": "Wi-Fi 6 (802.11ax), dual band. [page 14]"
+   }
+  ],
+  "question": "does it support Wi-Fi 7?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-96",
+  "split": "dev",
+  "kind": "near_domain",
+  "history": [
+   {
+    "question": "How do I enable remote management?",
+    "answer": "Enable it in Settings > Administration > Remote Access, using port 8443. [page 7]"
+   }
+  ],
+  "question": "and a VPN server?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-97",
+  "split": "dev",
+  "kind": "near_domain",
+  "history": [
+   {
+    "question": "How many LAN ports does the router have?",
+    "answer": "Four yellow 1 Gbps LAN ports. [page 3]"
+   }
+  ],
+  "question": "can I forward ports for a game server?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-98",
+  "split": "dev",
+  "kind": "near_domain",
+  "history": [
+   {
+    "question": "How do I change the Wi-Fi password?",
+    "answer": "Open Settings > Wireless. [page 6]"
+   }
+  ],
+  "question": "and can I install OpenWrt?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-99",
+  "split": "dev",
+  "kind": "near_domain",
+  "history": [
+   {
+    "question": "How long is the warranty?",
+    "answer": "The router has a 2-year limited warranty. [page 15]"
+   }
+  ],
+  "question": "and the price?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-100",
+  "split": "dev",
+  "kind": "near_domain",
+  "history": [
+   {
+    "question": "What is the speed of the 5 GHz band?",
+    "answer": "Up to 2402 Mbps. [page 6]"
+   }
+  ],
+  "question": "and does it support Wi-Fi 6E?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-101",
+  "split": "dev",
+  "kind": "near_domain",
+  "history": [
+   {
+    "question": "What can I plug into the USB port?",
+    "answer": "A storage drive, up to 4 TB. [page 3]"
+   }
+  ],
+  "question": "does it support Bluetooth?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-102",
+  "split": "dev",
+  "kind": "out_of_scope",
+  "history": [
+   {
+    "question": "How do I update the firmware manually?",
+    "answer": "Open Settings > Administration > Firmware and click Check for Update. [page 9]"
+   }
+  ],
+  "question": "and on my Samsung TV?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-103",
+  "split": "dev",
+  "kind": "ambiguous",
+  "history": [],
+  "question": "and the deadline?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-104",
+  "split": "dev",
+  "kind": "ambiguous",
+  "history": [
+   {
+    "question": "How do I fix the thing?",
+    "answer": "Não encontrei esse assunto no manual. Ele cobre apenas o roteador Orbitlink AX3000: reformule citando o AX3000 ou fale com o suporte."
+   }
+  ],
+  "question": "and the port?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
+ },
+ {
+  "id": "fu-105",
+  "split": "dev",
+  "kind": "ambiguous",
+  "history": [
+   {
+    "question": "How many LAN ports does the router have?",
+    "answer": "Four yellow 1 Gbps LAN ports. [page 3]"
+   }
+  ],
+  "question": "what about those?",
+  "oracle_question": null,
+  "expected_pages": [],
+  "expected_terms": [],
+  "expect": "refuse"
  }
 ]
