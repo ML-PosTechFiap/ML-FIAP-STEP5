@@ -20,6 +20,7 @@ import json
 import os
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -109,6 +110,7 @@ def _flat_params(pipeline) -> dict[str, str]:
 
 
 CV_FOLDS = 5
+FIT_THREADS = max(1, min(os.cpu_count() or 1, 4))  # candidates are fitted side by side (see train())
 THRESHOLD_GRID = [round(0.05 * step, 2) for step in range(1, 13)]  # 0.05 .. 0.60
 
 
@@ -294,6 +296,24 @@ def train(model_names: list[str] | None = None) -> dict:
     if model_names:
         candidates = {name: candidates[name] for name in model_names}
 
+    # Fitting is the slow part (cross-validation + calibration + final fit, on both splits) and every fit is
+    # independent: fixed seeds, embeddings already cached, no shared state. They run on threads; logging stays
+    # sequential. Same numbers as a sequential run, a fraction of the wall time (the Docker build trains inside
+    # a 30 minute CI job).
+    with ThreadPoolExecutor(max_workers=FIT_THREADS) as pool:
+        pending = {
+            name: (
+                pool.submit(
+                    _fit_candidate, name, clone(pipeline), x_old_train, y_old_train, x_old_test, y_old_test, labels
+                ),
+                pool.submit(
+                    _fit_candidate, name, pipeline, x_train, y_train, x_test, y_test, labels, groups[train_rows]
+                ),
+            )
+            for name, pipeline in candidates.items()
+        }
+        fits = {name: (old.result(), new.result()) for name, (old, new) in pending.items()}
+
     results = []
     for name, pipeline in candidates.items():
         with mlflow.start_run(experiment_id=experiment_id, run_name=name) as run:
@@ -315,8 +335,7 @@ def train(model_names: list[str] | None = None) -> dict:
             )
             mlflow.log_params(_flat_params(pipeline))
 
-            old = _fit_candidate(name, clone(pipeline), x_old_train, y_old_train, x_old_test, y_old_test, labels)
-            fitted = _fit_candidate(name, pipeline, x_train, y_train, x_test, y_test, labels, groups[train_rows])
+            old, fitted = fits[name]
             classes = fitted["classes"]
             predictions = fitted["predictions"]
             metrics = classification_metrics(y_test, predictions)
