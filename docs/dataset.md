@@ -38,3 +38,25 @@ Resultado: **11.922 tickets** (`data/processed/tickets_en.csv`). Comprimento ap�
 | General Inquiry | 168 | 1,4 |
 
 As classes são desbalanceadas (razão de cerca de 20:1). Por isso a divisão é estratificada (80/20, semente 42), os modelos lineares usam `class_weight="balanced"` e a seleção do modelo usa o **F1 macro**.
+
+## Divisão sem vazamento (quase duplicatas)
+
+O dataset é sintético e cheio de modelos de texto quase iguais. Na divisão aleatória 80/20, 33% do teste tinha um chamado de treino com similaridade ≥ 0,95, e foi isso que inflou o F1 macro de 0,666. A avaliação honesta usa `src/ml/training/dedup.py`:
+
+1. **Grupos de quase duplicatas:** dois chamados são ligados se o cosseno dos embeddings (`all-MiniLM-L6-v2`) for ≥ **0,85** ou se o texto limpo tiver o mesmo hash. Cada componente conexo do grafo é um grupo.
+2. **Nenhum grupo cruza treino e teste** (nem os folds da validação cruzada): `StratifiedGroupKFold`, semente 42. `leakage_check` confere isso e os testes têm um teste negativo com pares sintéticos.
+3. **Regra dos grupos gigantes:** o encadeamento (A parecido com B, B com C) cria grupos enormes. Os maiores que 3% das linhas vão sempre ao treino; sem isso o grupo de 1.634 chamados ocupava 69% do teste. Resultado: 9.806 de treino e 2.116 de teste, 4.475 grupos, 2.543 isolados.
+4. **Subconjunto difícil:** chamados da divisão antiga com similaridade < 0,85 ao treino (629).
+5. **Conjunto externo** (`data/eval/triage_external.json`, 170 chamados escritos à parte): conferido contra todo o dataset, sem hash igual e com similaridade máxima < 0,95 (medido 0,76 contra o treino). A ausência do arquivo não quebra o treino.
+
+### Sensibilidade ao limiar
+
+Ajuste simples (sem calibração) dos dois modelos em cada divisão; os números absolutos diferem do relatório principal (que usa calibração e CV), vale a comparação entre linhas.
+
+| Limiar | Grupos | Isolados | Maior grupo | Teste | F1 macro tfidf_logreg | F1 macro embedding_svc_rbf |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0,80 | 2.599 | 1.454 | 6.621 (55,5%) | 2.651 | 0,309 | 0,302 |
+| **0,85** | 4.475 | 2.543 | 1.634 (13,7%) | 2.116 | 0,308 | 0,316 |
+| 0,90 | 6.810 | 4.333 | 367 (3,1%) | 2.311 | 0,284 | 0,317 |
+
+Em 0,80 um grupo contém 55% de tudo, então o limiar é inutilizável como divisão e o teste vem do que sobra. Em todos os limiares o F1 fica em 0,28 a 0,32: a conclusão (o ganho de 0,666 era memorização de modelos de texto) não depende do limiar escolhido.

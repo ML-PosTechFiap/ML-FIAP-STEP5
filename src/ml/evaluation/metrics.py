@@ -76,3 +76,78 @@ def save_technical_confusion_matrix(matrix: list[list[int]], path: Path, title: 
     fig.savefig(path, dpi=120)
     plt.close(fig)
     return path
+
+
+# --- Bootstrap confidence intervals (E2) -----------------------------------------------------------------------
+
+BOOTSTRAP_RESAMPLES = 1000
+BOOTSTRAP_SEED = 42
+ECE_BINS = 10
+
+
+def _macro_f1_from_codes(true_codes: np.ndarray, pred_codes: np.ndarray, n_classes: int) -> float:
+    """Macro F1 over the classes that appear in the truth or in the predictions (what scikit-learn does by default)."""
+    confusion = np.bincount(true_codes * n_classes + pred_codes, minlength=n_classes**2).reshape(n_classes, n_classes)
+    tp = np.diag(confusion).astype(float)
+    support = confusion.sum(axis=1)
+    predicted = confusion.sum(axis=0)
+    present = (support + predicted) > 0
+    f1 = np.divide(2 * tp, support + predicted, out=np.zeros(n_classes), where=(support + predicted) > 0)
+    return float(f1[present].mean())
+
+
+def _ece(confidence: np.ndarray, correct: np.ndarray, bins: int = ECE_BINS) -> float:
+    edges = np.linspace(0.0, 1.0, bins + 1)
+    index = np.clip(np.digitize(confidence, edges[1:-1], right=True), 0, bins - 1)
+    counts = np.bincount(index, minlength=bins).astype(float)
+    confidence_sum = np.bincount(index, weights=confidence, minlength=bins)
+    correct_sum = np.bincount(index, weights=correct, minlength=bins)
+    used = counts > 0
+    return float((np.abs(correct_sum[used] - confidence_sum[used]) / len(confidence)).sum())
+
+
+def bootstrap_metrics(
+    y_true, y_pred, proba, classes, resamples: int = BOOTSTRAP_RESAMPLES, seed: int = BOOTSTRAP_SEED, groups=None
+) -> dict:
+    """F1 macro, accuracy and ECE with a 95% percentile-bootstrap interval (fixed seed, so the same predictions always
+    give the same interval). `value` is the plain metric on all rows.
+
+    Without `groups` the rows are resampled one by one. With `groups` (near-duplicate group ids, one per row) whole
+    groups are resampled with replacement: tickets of one group are correlated, so resampling rows alone makes the
+    interval too narrow. `unit` in the result says which one was used."""
+    classes = np.asarray(classes)
+    lookup = {label: index for index, label in enumerate(classes)}
+    true_codes = np.array([lookup[label] for label in np.asarray(y_true)])
+    pred_codes = np.array([lookup[label] for label in np.asarray(y_pred)])
+    proba = np.asarray(proba, dtype=float)
+    confidence = proba.max(axis=1)
+    correct = (true_codes == pred_codes).astype(float)
+    k, n = len(classes), len(true_codes)
+
+    def metrics(rows):
+        return (
+            _macro_f1_from_codes(true_codes[rows], pred_codes[rows], k),
+            float(correct[rows].mean()),
+            _ece(confidence[rows], correct[rows]),
+        )
+
+    point = metrics(np.arange(n))
+    rng = np.random.default_rng(seed)
+    if groups is None:
+        draws = np.array([metrics(rng.integers(0, n, n)) for _ in range(resamples)])
+        extra = {"unit": "row"}
+    else:
+        _, inverse = np.unique(np.asarray(groups), return_inverse=True)
+        members = [np.flatnonzero(inverse == g) for g in range(inverse.max() + 1)]
+        draws = np.array(
+            [
+                metrics(np.concatenate([members[g] for g in rng.integers(0, len(members), len(members))]))
+                for _ in range(resamples)
+            ]
+        )
+        extra = {"unit": "group", "n_groups": len(members)}
+    low, high = np.percentile(draws, [2.5, 97.5], axis=0)
+    result = {"n": int(n), "resamples": int(resamples), "seed": int(seed), **extra}
+    for position, name in enumerate(("f1_macro", "accuracy", "ece")):
+        result[name] = {"value": point[position], "low": float(low[position]), "high": float(high[position])}
+    return result

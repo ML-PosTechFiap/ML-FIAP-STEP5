@@ -68,7 +68,12 @@ ENV PATH=/app/.venv/bin:$PATH \
     HF_HOME=/app/.cache/huggingface \
     MLFLOW_DISABLE_AGENT_HINT=1 \
     PYTHONUNBUFFERED=1
-COPY . .
+# Só o que o treino lê: assim mudar frontend, api, docs ou testes não invalida a camada de treino (~20 min a frio).
+COPY pyproject.toml ./
+COPY src ./src
+COPY scripts ./scripts
+COPY manuals ./manuals
+COPY data ./data
 RUN python scripts/prepare_artifacts.py \
     && rm -rf data/raw/* data/processed/* "$HF_HOME/hub/datasets--"* \
     && python -c "import json; print(json.load(open('models/trained/triage_model.json'))['metrics'])"
