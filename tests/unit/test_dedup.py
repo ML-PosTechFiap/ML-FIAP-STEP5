@@ -156,3 +156,20 @@ def test_report_contract_never_has_a_null():
     assert not classifier_report.has_null(rounded)
     rows = classifier_report.near_duplicate_analysis(np.array([0.2, 0.2]), np.array([True, False]))
     assert [row["nearest_train_similarity"] for row in rows] == ["< 0.85"] and not classifier_report.has_null(rows)
+
+
+def test_group_bootstrap_interval_is_at_least_as_wide_as_row_bootstrap_for_correlated_groups():
+    rng = np.random.default_rng(3)
+    n_groups, size = 60, 10
+    groups = np.repeat(np.arange(n_groups), size)
+    y = np.tile(np.array(CLASSES), n_groups * size)[: n_groups * size]
+    group_ok = rng.random(n_groups) < 0.5  # every ticket of a group is right or wrong together
+    predicted = np.where(group_ok[groups], y, np.roll(y, 1))
+    proba = np.full((len(y), len(CLASSES)), 1 / len(CLASSES))
+    by_row = bootstrap_metrics(y, predicted, proba, CLASSES, resamples=400)
+    by_group = bootstrap_metrics(y, predicted, proba, CLASSES, resamples=400, groups=groups)
+    width = lambda r: r["accuracy"]["high"] - r["accuracy"]["low"]  # noqa: E731
+    assert by_group["unit"] == "group" and by_group["n_groups"] == n_groups and by_row["unit"] == "row"
+    assert width(by_group) >= width(by_row)
+    assert by_group["accuracy"]["value"] == by_row["accuracy"]["value"]
+    assert by_group == bootstrap_metrics(y, predicted, proba, CLASSES, resamples=400, groups=groups)

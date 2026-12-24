@@ -228,10 +228,13 @@ def _external_evaluation(model, external, vectors, overlap, classes) -> dict:
     frame = pd.DataFrame({TEXT_COLUMN: np.asarray(external["texts"])[keep]})
     proba = model.predict_proba(frame)
     predictions = np.asarray(classes)[proba.argmax(axis=1)]
+    kept_texts = np.asarray(external["texts"])[keep]
+    # external tickets that are near-duplicates of each other form a group too (same rule as the dataset)
+    external_groups = similarity_groups(np.asarray(vectors)[keep], kept_texts, DEDUP_THRESHOLD)
     return {
         "available": True,
         **base,
-        **bootstrap_metrics(np.asarray(external["labels"])[keep], predictions, proba, classes),
+        **bootstrap_metrics(np.asarray(external["labels"])[keep], predictions, proba, classes, groups=external_groups),
     }
 
 
@@ -258,7 +261,8 @@ def train(model_names: list[str] | None = None) -> dict:
     groups = similarity_groups(vectors, texts, DEDUP_THRESHOLD)
     y_all = data["label"].to_numpy()
     train_rows, test_rows = grouped_holdout(y_all, groups)
-    if leakage_check(groups, train_rows, test_rows):
+    crossing = leakage_check(groups, train_rows, test_rows)  # measured, and the run stops if it is not 0
+    if crossing:
         raise RuntimeError("Um grupo de quase-duplicatas cruza treino e teste.")
     x_train, x_test = data[[TEXT_COLUMN]].iloc[train_rows], data[[TEXT_COLUMN]].iloc[test_rows]
     y_train, y_test = data["label"].iloc[train_rows], data["label"].iloc[test_rows]
@@ -268,6 +272,7 @@ def train(model_names: list[str] | None = None) -> dict:
     )
     old_nearest = nearest_similarity(vectors[x_old_test.index], vectors[x_old_train.index])
     hard = old_nearest < DEDUP_THRESHOLD
+    old_groups = np.asarray(groups)[x_old_test.index]
     labels = sorted(data["label"].unique())
     external = load_external(EXTERNAL_PATH, labels)
     external_vectors = overlap = None
@@ -282,7 +287,7 @@ def train(model_names: list[str] | None = None) -> dict:
         "n_old_train": len(x_old_train),
         "n_old_test": len(x_old_test),
         "n_hard_subset": int(hard.sum()),
-        "groups_crossing_train_test": 0,
+        "groups_crossing_train_test": crossing,
     }
     experiment_id = setup_mlflow()
     candidates = candidate_pipelines(SEED)
@@ -320,9 +325,13 @@ def train(model_names: list[str] | None = None) -> dict:
             old_metrics = classification_metrics(y_old_test, old["predictions"])
             y_old = np.asarray(y_old_test)
             evaluation = {
-                "old_split": bootstrap_metrics(y_old, old["predictions"], old["proba"], classes),
-                "leak_free": bootstrap_metrics(np.asarray(y_test), predictions, fitted["proba"], classes),
-                "hard_subset": bootstrap_metrics(y_old[hard], old["predictions"][hard], old["proba"][hard], classes),
+                "old_split": bootstrap_metrics(y_old, old["predictions"], old["proba"], classes, groups=old_groups),
+                "leak_free": bootstrap_metrics(
+                    np.asarray(y_test), predictions, fitted["proba"], classes, groups=groups[test_rows]
+                ),
+                "hard_subset": bootstrap_metrics(
+                    y_old[hard], old["predictions"][hard], old["proba"][hard], classes, groups=old_groups[hard]
+                ),
                 "external": _external_evaluation(fitted["model"], external, external_vectors, overlap, classes),
             }
             mlflow.log_metrics(
