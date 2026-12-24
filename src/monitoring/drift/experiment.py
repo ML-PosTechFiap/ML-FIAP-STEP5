@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 
 from src.config import LANGUAGE, MODEL_PATH, RAW_CSV, SEED
@@ -28,6 +29,7 @@ class ExperimentResult:
     seed: int
     sample_size: int
     applied: list[str]
+    split_mode: str = "random"
 
 
 def load_foreign_pool(language: str = FOREIGN_LANGUAGE) -> pd.DataFrame:
@@ -47,6 +49,7 @@ def run_experiment(
     data: pd.DataFrame | None = None,
     foreign_pool: pd.DataFrame | None = None,
     single_steps: bool = True,
+    groups: np.ndarray | None = None,
 ) -> ExperimentResult:
     """Writes drift_report.html (degraded) and drift_report_control.html (no degradation) under `out_dir`."""
     config = config or DegradationConfig()
@@ -54,7 +57,8 @@ def run_experiment(
     data = load_processed() if data is None else data
     foreign_pool = load_foreign_pool() if foreign_pool is None else foreign_pool
 
-    reference_raw, control_raw, current_raw = disjoint_samples(test_split(data), sample_size, seed)
+    split_mode = "grouped" if groups is not None else "random"
+    reference_raw, control_raw, current_raw = disjoint_samples(test_split(data, groups=groups), sample_size, seed)
     reference = build_monitoring_frame(reference_raw, pipeline)
     control = build_monitoring_frame(control_raw, pipeline)
     degraded_raw, applied = degrade(current_raw, foreign_pool, seed, config)
@@ -69,7 +73,7 @@ def run_experiment(
         for step in SINGLE_DEGRADATIONS:
             only_raw, _ = degrade(current_raw, foreign_pool, seed, config, only=(step,))
             per_degradation[step] = run_report(reference, build_monitoring_frame(only_raw, pipeline), f"Somente {step}")
-    return ExperimentResult(main, control_summary, per_degradation, config, seed, sample_size, applied)
+    return ExperimentResult(main, control_summary, per_degradation, config, seed, sample_size, applied, split_mode)
 
 
 def result_to_json(result: ExperimentResult) -> str:
@@ -77,6 +81,7 @@ def result_to_json(result: ExperimentResult) -> str:
         "language": LANGUAGE,
         "seed": result.seed,
         "sample_size": result.sample_size,
+        "split_mode": result.split_mode,
         "degradations": result.applied,
         "degradation_config": {k: v for k, v in vars(result.config).items() if k != "applied"},
         "main": result.main.to_dict(),
