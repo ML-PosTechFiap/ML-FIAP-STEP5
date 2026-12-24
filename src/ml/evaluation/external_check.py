@@ -27,6 +27,7 @@ MAX_ITEMS = 200
 MIN_PER_QUEUE = 12
 SIMILARITY_LIMIT = 0.95
 DOUBLE_REVIEW_SIZE = 30
+DOUBLE_REVIEW_PER_QUEUE = 3
 MAX_BYTES = 1_000_000
 
 Embedder = Callable[[Sequence[str]], np.ndarray]
@@ -52,6 +53,25 @@ def default_embedder(model_name: str | None = None) -> Embedder:
 
     embedder = SentenceEmbedder(model_name) if model_name else SentenceEmbedder()
     return lambda texts: embedder.transform(list(texts))
+
+
+def _valid_items(items: list[dict], report: "ExternalReport") -> list[dict]:
+    """Keeps the items with an id, a queue and some text; lists the others as errors."""
+    valid = []
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            report.errors.append(f"item #{index}: not an object")
+            continue
+        label = item.get("id") if isinstance(item.get("id"), str) and item.get("id") else f"#{index}"
+        problems = [name for name in ("id", "queue") if not (isinstance(item.get(name), str) and item[name].strip())]
+        texts = [item.get(name) for name in ("subject", "body")]
+        if not any(isinstance(text, str) and text.strip() for text in texts):
+            problems.append("subject/body")
+        if problems:
+            report.errors.append(f"item {label}: missing or empty required field(s): {', '.join(problems)}")
+        else:
+            valid.append(item)
+    return valid
 
 
 @dataclass
@@ -81,6 +101,7 @@ def check_external(
     """Runs every check; the report lists all the problems, not only the first one."""
     report = ExternalReport(items=len(items))
     queues = sorted(train["label"].unique())
+    items = _valid_items(items, report)  # an item without a required field is an error in the report, not a KeyError
     report.per_queue = dict(Counter(item["queue"] for item in items))
 
     if len(items) < min_items:
@@ -103,8 +124,20 @@ def check_external(
     report.double_review = sum(1 for item in items if item.get("double_review"))
     if report.double_review != DOUBLE_REVIEW_SIZE:
         report.errors.append(f"{report.double_review} items marked for double review; expected {DOUBLE_REVIEW_SIZE}")
+    marked = Counter(item["queue"] for item in items if item.get("double_review"))
+    for queue in queues:
+        if marked.get(queue, 0) != DOUBLE_REVIEW_PER_QUEUE:
+            report.errors.append(
+                f"queue {queue} has {marked.get(queue, 0)} items marked for double review; "
+                f"expected {DOUBLE_REVIEW_PER_QUEUE}"
+            )
 
     cleaned = [clean_text(item_text(item)) for item in items]
+    report.errors += [
+        f"item {item['id']}: text is empty after cleaning"
+        for item, text in zip(items, cleaned, strict=True)
+        if not text
+    ]
     own = Counter(text_hash(text) for text in cleaned)
     report.errors += [
         f"item {item['id']}: same cleaned text as another external item"

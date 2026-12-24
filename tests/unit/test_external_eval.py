@@ -61,7 +61,7 @@ def make_items(per_queue: int = 15) -> list[dict]:
                     "queue": queue,
                     "subject": f"subject {queue} {i}",
                     "body": f"body {words} {i}",
-                    "double_review": len(items) < 30,
+                    "double_review": i < 3,
                 }
             )
     return items
@@ -117,6 +117,40 @@ def test_fails_on_duplicates_inside_the_set_and_wrong_review_sample():
     report = check_external(items, make_train(), fake_embed)
     assert any("same cleaned text as another external item" in error for error in report.errors)
     assert any("marked for double review" in error for error in report.errors)
+
+
+def test_an_item_without_required_fields_is_an_error_not_a_key_error():
+    items = make_items()
+    del items[0]["queue"]
+    del items[1]["id"]
+    items[2]["subject"], items[2]["body"] = "", "   "
+    items[3] = "not an object"
+    report = check_external(items, make_train(), fake_embed)
+    text = "\n".join(report.errors)
+    assert "item t-0-0: missing or empty required field(s): queue" in text
+    assert "item #1: missing or empty required field(s): id" in text
+    assert "item t-0-2: missing or empty required field(s): subject/body" in text
+    assert "item #3: not an object" in text
+    assert any("only 146 items" in error for error in report.errors)
+
+
+def test_double_review_must_be_three_per_queue_not_only_thirty_in_total():
+    items = make_items()
+    items[0]["double_review"] = False  # one queue loses a mark ...
+    items[18]["double_review"] = True  # ... and another one gets a fourth: the total is still 30
+    for item in items:
+        item.setdefault("double_review", False)
+    assert sum(item["double_review"] for item in items) == 30
+    errors = check_external(items, make_train(), fake_embed).errors
+    assert any("Billing and Payments has 2 items marked for double review" in error for error in errors)
+    assert any("Customer Service has 4 items marked for double review" in error for error in errors)
+
+
+def test_a_text_that_is_empty_after_cleaning_is_refused():
+    items = make_items()
+    items[4]["subject"], items[4]["body"] = "!!!", "???  ..."
+    report = check_external(items, make_train(), fake_embed)
+    assert any("t-0-4" in error and "empty after cleaning" in error for error in report.errors), report.errors
 
 
 def test_fails_when_the_file_is_too_big():

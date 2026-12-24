@@ -338,10 +338,10 @@
   },
   {
    "id": "ext-042",
-   "queue": "Customer Service",
-   "subject": "Language of support",
-   "body": "Can I get support in Spanish? My team does not speak English well and misunderstandings keep happening on tickets.",
-   "style": "casual",
+   "queue": "Billing and Payments",
+   "subject": "Two invoices for the same month",
+   "body": "I received two invoices for November with different numbers but the same amount. Which one is valid, and do I have to pay both?",
+   "style": "question",
    "double_review": true
   },
   {
@@ -610,7 +610,7 @@
   },
   {
    "id": "ext-076",
-   "queue": "Billing and Payments",
+   "queue": "Customer Service",
    "subject": "Billing address change",
    "body": "Please update the billing address on the account to our new office. The next invoice should already show it.",
    "style": "formal",
@@ -931,9 +931,9 @@
   {
    "id": "ext-116",
    "queue": "Service Outages and Maintenance",
-   "subject": "Compensation for downtime",
-   "body": "According to the service agreement we are entitled to credits when availability falls below 99.9 percent. Last month it was clearly lower. How do we claim?",
-   "style": "formal",
+   "subject": "Outage in the EU region since this morning",
+   "body": "Our users in the EU region cannot log in or open any project since about 08:15 and the status page shows nothing. Is there an incident, and when will the service be back?",
+   "style": "detailed",
    "double_review": true
   },
   {

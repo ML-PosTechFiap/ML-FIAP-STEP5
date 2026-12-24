@@ -31,6 +31,17 @@ O texto enviado ao modelo é `subject` + quebra de linha + `body` (o assunto pod
 
 Todas as 10 filas do treino têm 17 itens (mínimo exigido: 12; total mínimo: 150).
 
+## Regra de rotulagem (uma só)
+
+- **Customer Service:** pedidos para alterar dados cadastrais ou de relacionamento da conta (contato, nome da conta,
+  **endereço de cobrança**), além de reclamações, escalonamento, status de caso e pesquisa de satisfação.
+- **Billing and Payments:** dinheiro e documentos financeiros: cobrança, fatura, reembolso, meio de pagamento, imposto,
+  preço e renovação.
+- Por isso `ext-076` (troca de endereço de cobrança) e `ext-036` (troca de contato) estão ambos em Customer Service. A
+  troca de endereço só é Billing se o pedido for corrigir uma fatura já emitida.
+- **Service Outages and Maintenance:** o ticket precisa descrever uma queda, lentidão ou manutenção do serviço. Pedido de
+  compensação por queda é ambíguo (Billing ou Outages) e ficou de fora; `ext-116` virou um relato de queda sem dúvida.
+
 ## Licença
 
 Texto original deste projeto, dedicado ao domínio público (**CC0 1.0**). É independente da licença do dataset de
@@ -58,4 +69,14 @@ uv run pytest tests/unit/test_external_eval.py        # offline; EXTERNAL_EVAL_F
 
 O script falha (código 1) quando há menos de 150 itens, falta uma fila, algum item tem o mesmo hash de texto limpo de um
 ticket de `data/processed`, ou a similaridade de cosseno com qualquer ticket de treino é >= 0,95 (embeddings locais
-`all-MiniLM-L6-v2`, sem rede). Última execução: 170 itens, 17 por fila, similaridade máxima 0,762, resultado OK.
+`all-MiniLM-L6-v2`, sem rede). **O que cada verificação garante (e o que não):**
+
+- O gate real contra vazamento é o **script** (ou `EXTERNAL_EVAL_FULL=1` no pytest). O teste normal do repositório é
+  **pulado sem `data/processed`** (que não vai para o git), como no CI; nesse caso só a estrutura do arquivo e os testes
+  de lógica da verificação rodam.
+- O limite de cosseno de 0,95 pega **cópia ou quase cópia**. Uma **paráfrase** fica abaixo dele e não é detectada; a
+  garantia contra paráfrase vem da forma como o texto foi escrito (seção Proveniência), não do script.
+- Cada item precisa de `id`, `queue` e `subject` ou `body`; um item sem campo, ou com texto vazio depois da limpeza, é um
+  erro listado no relatório. São exatamente 3 itens `double_review` por fila (30 no total).
+
+Última execução: 170 itens, 17 por fila, similaridade máxima 0,762, resultado OK.
