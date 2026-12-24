@@ -208,3 +208,22 @@ def test_near_domain_features_are_refused_even_naming_the_product(question):
 )
 def test_the_documented_standard_is_not_unsupported(question):
     assert find_foreign_product(question, VOCABULARY) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["How fast is the Wi-Fi 2.4 GHz band?", "What channel width does the Wi-Fi 5 GHz band use?"],
+)
+def test_wifi_band_questions_are_not_a_generation(question, manual_words):
+    assert not other_product(question, manual_words)
+
+
+@pytest.mark.parametrize("question", ["Does it support 802.11ac?", "Does the router work with 802.11n?"])
+def test_other_wifi_amendments_are_unsupported(question, manual_words):
+    finding = find_foreign_product(question, manual_words)
+    assert finding is not None and finding.kind == "unsupported"
+
+
+@pytest.mark.parametrize("question", ["What does the router cost?", "What does it cost?"])
+def test_cost_questions_are_unsupported(question, manual_words):
+    assert other_product(question, manual_words)

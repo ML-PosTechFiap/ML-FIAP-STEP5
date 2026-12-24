@@ -427,7 +427,7 @@ Antes e depois (`before` = sem o guardrail de escopo e sem a correção por inte
 | `other_product` D (12) | 0,167 | **1,000** |
 | `other_product` C (20, o único não ajustado) | 0,400 | **0,950** |
 | `device` A / B / D / C | 1,000 / 0,900 / 1,000 / 0,950 | 1,000 / 0,900 / 1,000 / 0,900 |
-| `short` (47) | 0,702 | 0,702 (sem mudança) |
+| `short` (47) | 0,702 | 0,702 (iguais) |
 | `non_technical` A (11) | 0,545 | **0,909** |
 | `non_technical` B (20) | 0,400 | **0,850** |
 | `non_technical` C (8) | 0,375 | **0,875** |
@@ -615,10 +615,14 @@ O "0,600" do holdout_v2 era `answer_hit` com `--rewriter none`; com o rewriter `
 
 | split | métrica | antes | depois |
 |---|---|---|---|
-| dev (57; antes medido nos mesmos 57) | answer_hit | ver git: falhava em prazo, "and 5?", "minimum length", Wi-Fi 7/6E, preço | 0,972 [0,909; 1,0] |
+| dev (57, em-amostra: as regras foram escritas olhando esses casos) | answer_hit | 0,889 | 0,972 [0,909; 1,0] |
 | dev | accuracy / F1 macro | n/d | 0,982 [0,947; 1,0] / 0,981 [0,938; 1,0] |
 | holdout_v2 (22, cego) | answer_hit | 0,667 [0,429; 0,889] | 0,667 [0,429; 0,889] |
-| holdout_v2 | accuracy / F1 macro | 0,727 [0,545; 0,909] / 0,718 [0,499; 0,902] | 0,727 / 0,718 (sem mudança) |
+| holdout_v2 | accuracy / F1 macro | 0,727 [0,545; 0,909] / 0,718 [0,499; 0,902] | 0,727 / 0,718 (iguais) |
 | holdout v1 (só monitor) | answer_hit | 0,722 | 0,722 |
 
-Limite honesto: o ganho no dev **não se transferiu** ao holdout_v2 (nada mudou nele, medido uma vez, sem olhar casos). O F1 macro estrito de 0,718 passa de 0,70, mas o IC vai de 0,50 a 0,90 (n=22) e já era 0,718 antes: não é prova de melhora. O `answer_hit` do v2 continua 0,667 (10 de 15; 1 caso vale 0,067).
+Limites honestos:
+- O ganho no dev é **em-amostra** e não se transferiu ao holdout_v2 (medido uma vez, sem olhar casos). Nele, answer_hit e F1 estrito ficaram iguais (0,667 e 0,718); false_refusal caiu de 0,267 para 0,133 e rewritten_rate subiu de 0,227 para 0,318. No holdout v1 (já contaminado, só monitor) wrong_evidence_near_domain caiu de 1,0 para 0,0.
+- O F1 estrito 0,718 passa de 0,70 só no ponto: IC 0,50 a 0,90 (n=22), e já era 0,718 antes. O answer_hit do v2 é 0,667 (10 de 15; 1 caso vale 0,067).
+- As listas `_PRICE`, `_DEVICE_NAMES` e `_ATTRIBUTES` são curtas e vieram dos casos do dev; no v2 `wrong_evidence_near_domain` segue em 1,0. "how much" ficou fora de `_PRICE` porque recusaria "How much RAM does the router have?"; "cost/costs" entrou.
+- Perguntas sobre a banda ("Wi-Fi 2.4 GHz", "Wi-Fi 5 GHz") não são tratadas como geração de Wi-Fi; 802.11ac/n é recusado como recurso não suportado.

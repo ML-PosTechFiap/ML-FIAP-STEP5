@@ -49,10 +49,10 @@ UNSUPPORTED_FEATURE_MESSAGE = (
 # around it are the manual's.
 _MANUAL_WIFI_GENERATION = "6"
 _MANUAL_WIFI_AMENDMENT = "ax"
-_WIFI_GENERATION = re.compile(r"\bwi-?fi\s*(\d+e?)\b")
+_WIFI_GENERATION = re.compile(r"\bwi-?fi\s*(\d+e?)\b(?!\.\d|\s*ghz)")
 _WIFI_AMENDMENT = re.compile(r"\b802\.11\s*([a-z]+)\b")
 _IP_PROTOCOL = re.compile(r"\bipv\d\b")
-_PRICE = re.compile(r"\b(?:prices?|pricing)\b")  # the manual has no commercial data
+_PRICE = re.compile(r"\b(?:prices?|pricing|cost|costs)\b")  # the manual has no commercial data
 
 _OWN_PRODUCT = re.compile(r"\b(?:orbitlink|ax3000)\b")
 _ROUTER_NAMED = re.compile(r"\b(?:router|modem|mesh|extender|orbitlink|ax3000)\b")
