@@ -1,0 +1,1372 @@
+{
+ "meta": {
+  "name": "triage_external",
+  "version": 1,
+  "language": "en",
+  "license": "CC0-1.0 (domínio público; ver README_external.md)",
+  "source": "escrito à mão para este projeto; ver data/eval/README_external.md",
+  "fields": "text = subject + quebra de linha + body (mesmo formato da API)"
+ },
+ "items": [
+  {
+   "id": "ext-001",
+   "queue": "Technical Support",
+   "subject": "Export to CSV hangs at 90%",
+   "body": "Every time I export the monthly report to CSV the progress bar stops at 90 percent and the tab freezes. I tried Chrome and Firefox with the same result. The report has about forty thousand rows. Please advise.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-002",
+   "queue": "Technical Support",
+   "subject": "api 500 on /orders",
+   "body": "POST /orders returns 500 since this morning. Same payload worked yesterday. request id in the response header is ab12-77. pls look",
+   "style": "terse",
+   "double_review": true
+  },
+  {
+   "id": "ext-003",
+   "queue": "Technical Support",
+   "subject": "",
+   "body": "Hi, the mobile app crashes right after the splash screen on my Android 14 phone. I reinstalled it twice. Nothing changes. Is this a known bug?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-004",
+   "queue": "Technical Support",
+   "subject": "Webhook retries flooding our server",
+   "body": "Since the last release your webhook sender retries the same event again and again, sometimes six times in a minute. Our endpoint answers 200 every time. We need this stopped, it is filling our logs.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-005",
+   "queue": "Technical Support",
+   "subject": "Error 0x80070057 during installation",
+   "body": "The installer for the desktop client stops with error 0x80070057 on Windows 11. Steps I followed:\n- downloaded the latest installer\n- ran as administrator\n- disabled antivirus\nStill fails at the copy files step.",
+   "style": "bullets",
+   "double_review": false
+  },
+  {
+   "id": "ext-006",
+   "queue": "Technical Support",
+   "subject": "SSO login loops back to the sign in page",
+   "body": "After the identity provider confirms my login I land on your sign in page again, endlessly. Cookies are enabled. Colleagues in the same company have the same loop.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-007",
+   "queue": "Technical Support",
+   "subject": "search is broken",
+   "body": "search box returns nothing no matter what i type even for things i know exist. started after yesterdays update",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-008",
+   "queue": "Technical Support",
+   "subject": "Data sync stuck on 'pending'",
+   "body": "The sync between the desktop and web versions shows pending for two days. Files I edited on the laptop do not appear in the browser. Could you check my workspace?",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-009",
+   "queue": "Technical Support",
+   "subject": "Slow dashboard after upgrade",
+   "body": "Dashboard load time went from 2 seconds to about 25 seconds after we moved to the new version. We did not add any data. Browser console shows many repeated calls to the stats endpoint.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-010",
+   "queue": "Technical Support",
+   "subject": "Cant upload files bigger than 10mb",
+   "body": "uploading anything over 10 mb fails with 'network error'. smaller files are fine. my connection is fast",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-011",
+   "queue": "Technical Support",
+   "subject": "Two factor code never accepted",
+   "body": "I enter the six digit code from my authenticator and it is rejected every time. My phone clock is set to automatic. I am locked out of the admin console.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-012",
+   "queue": "Technical Support",
+   "subject": "Scheduled job did not run",
+   "body": "The nightly import job configured for 02:00 did not run last night, and there is no entry in the job history. Manual run works. Please check the scheduler.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-013",
+   "queue": "Technical Support",
+   "subject": "PDF invoices come out blank",
+   "body": "When I download the PDF version of a report the pages are blank except for the header. Printing from the browser works but that is not what we need for the audit.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-014",
+   "queue": "Technical Support",
+   "subject": "Timeout when calling the SDK",
+   "body": "Using the Python SDK 2.3, any call to list_items raises ReadTimeout after 30 seconds. curl to the same endpoint answers in under a second. What could differ?",
+   "style": "question",
+   "double_review": true
+  },
+  {
+   "id": "ext-015",
+   "queue": "Technical Support",
+   "subject": "Unexpected logout every few minutes",
+   "body": "I get signed out about every five minutes while working. It started three days ago. I have not changed any setting.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-016",
+   "queue": "Technical Support",
+   "subject": "Email notifications arrive hours late",
+   "body": "Alert emails from the platform reach us 3 to 4 hours after the event. For a monitoring tool that makes them useless. Header timestamps show the delay is before it leaves your servers.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-017",
+   "queue": "Technical Support",
+   "subject": "Dark mode resets itself",
+   "body": "Each time I reopen the app the theme goes back to light. I set dark mode in settings several times. Version 5.2 on macOS.",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-018",
+   "queue": "Product Support",
+   "subject": "How do I set up recurring tasks?",
+   "body": "I would like a task to repeat every second Tuesday. I can only find daily, weekly and monthly in the menu. Is there a way to do this with the current version?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-019",
+   "queue": "Product Support",
+   "subject": "Feature question: bulk edit",
+   "body": "Can I edit the status of many items at once? I have around two hundred entries to move from Draft to Review and clicking each one is not realistic.",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-020",
+   "queue": "Product Support",
+   "subject": "where is the export button",
+   "body": "cant find where to export my project as a file after the redesign",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-021",
+   "queue": "Product Support",
+   "subject": "Using templates with custom fields",
+   "body": "I created a template with three custom fields but when I use it the fields are missing in the new document. Am I doing something wrong or are templates limited?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-022",
+   "queue": "Product Support",
+   "subject": "Product compatibility",
+   "body": "Does the standard plan work together with the label printer add-on I bought last month, or do I need the plus plan? The documentation is not clear about this.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-023",
+   "queue": "Product Support",
+   "subject": "How to share a board with read-only access",
+   "body": "I want my client to see the board but not change anything. What is the exact setting? I looked in sharing and permissions and both look similar.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-024",
+   "queue": "Product Support",
+   "subject": "Keyboard shortcuts list?",
+   "body": "Is there a list of keyboard shortcuts? I use the product all day and would like to speed up.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-025",
+   "queue": "Product Support",
+   "subject": "New version changed my layout",
+   "body": "After the update my sidebar items are in a different order and I cannot drag them back. Is this intended? How do I restore my own order?",
+   "style": "detailed",
+   "double_review": true
+  },
+  {
+   "id": "ext-026",
+   "queue": "Product Support",
+   "subject": "Integration with calendar apps",
+   "body": "We would like our team calendar to show the deadlines from your tool. Which calendar apps are supported and how is the connection set up?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-027",
+   "queue": "Product Support",
+   "subject": "Limit on number of projects",
+   "body": "What is the maximum number of active projects on the team plan? We are at 48 and I want to know if something happens at 50.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-028",
+   "queue": "Product Support",
+   "subject": "Can't figure out filters",
+   "body": "I am trying to filter by owner AND by due date at the same time and the second filter removes the first. tutorial video shows it working?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-029",
+   "queue": "Product Support",
+   "subject": "Offline mode details",
+   "body": "How much of the product works without internet? I travel a lot and need to know whether edits made on a plane will sync later.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-030",
+   "queue": "Product Support",
+   "subject": "Printing with page numbers",
+   "body": "How do I add page numbers to the printed report? I searched the help center and found nothing about headers or footers.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-031",
+   "queue": "Product Support",
+   "subject": "Difference between roles",
+   "body": "Please explain the difference between Editor and Contributor. The names suggest the same thing but the permissions screen shows different checkboxes.",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-032",
+   "queue": "Product Support",
+   "subject": "Translate interface?",
+   "body": "is it possible to switch the interface to portuguese or only the content",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-033",
+   "queue": "Product Support",
+   "subject": "Undo after bulk delete",
+   "body": "I deleted a group of items by mistake. Is there a trash or a way to restore them, and for how long are they kept?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-034",
+   "queue": "Product Support",
+   "subject": "Using the product with a screen reader",
+   "body": "Our team includes a colleague who uses a screen reader. Which parts of the product are accessible and is there a guide for it?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-035",
+   "queue": "Customer Service",
+   "subject": "Nobody answered my last three messages",
+   "body": "I wrote three times this week about my open case and I got no answer at all. I would like a person to call me back or at least confirm that someone is working on it.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-036",
+   "queue": "Customer Service",
+   "subject": "Request to change the contact person",
+   "body": "Our company has a new office manager. Please replace the contact on the account with the new colleague and send her the welcome information.",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-037",
+   "queue": "Customer Service",
+   "subject": "Great service, one small request",
+   "body": "Thank you for the quick help last week, the agent was excellent. Could you also add my assistant as a secondary contact on my profile?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-038",
+   "queue": "Customer Service",
+   "subject": "Complaint about the support experience",
+   "body": "I was transferred four times and had to repeat my problem every time. This is not acceptable for a paying customer. Please register my complaint and have a supervisor contact me.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-039",
+   "queue": "Customer Service",
+   "subject": "Update my account name",
+   "body": "My company changed its legal name last month. How do I update the account name and where do I send the registration paper?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-040",
+   "queue": "Customer Service",
+   "subject": "Case status",
+   "body": "Could you tell me the status of case number 48213? I was told it would be reviewed within two business days and it has been six.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-041",
+   "queue": "Customer Service",
+   "subject": "Need a callback",
+   "body": "please call me back tomorrow morning, I prefer talking about this",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-042",
+   "queue": "Billing and Payments",
+   "subject": "Two invoices for the same month",
+   "body": "I received two invoices for November with different numbers but the same amount. Which one is valid, and do I have to pay both?",
+   "style": "question",
+   "double_review": true
+  },
+  {
+   "id": "ext-043",
+   "queue": "Customer Service",
+   "subject": "Feedback on onboarding",
+   "body": "We finished onboarding yesterday. The sessions were helpful, but the materials were sent too late. I wanted to pass this on in case it helps other new customers.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-044",
+   "queue": "Customer Service",
+   "subject": "Cancel my appointment with the specialist",
+   "body": "I booked a session with a product specialist on Thursday but I cannot attend. Please cancel it and offer another time next week.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-045",
+   "queue": "Customer Service",
+   "subject": "Hours of support during holidays",
+   "body": "What are your support hours during the end of year holidays? We have a launch on the 27th and want to be sure someone is available.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-046",
+   "queue": "Customer Service",
+   "subject": "Duplicate account",
+   "body": "I think I created two accounts by accident, one with my work address and one with my private one. Can you merge them or tell me which one to keep?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-047",
+   "queue": "Customer Service",
+   "subject": "Request for account manager",
+   "body": "As our usage has grown, we would like a dedicated account manager as promised in the contract renewal talks. Please let us know who will be assigned.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-048",
+   "queue": "Customer Service",
+   "subject": "Escalation",
+   "body": "This is the second time the same issue is reported and the first answer was a copy of the help article. Please escalate to someone who can actually act.",
+   "style": "angry",
+   "double_review": true
+  },
+  {
+   "id": "ext-049",
+   "queue": "Customer Service",
+   "subject": "Survey link not working",
+   "body": "The satisfaction survey you sent after my last case does not open. I wanted to give a good rating, is there another link?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-050",
+   "queue": "Customer Service",
+   "subject": "Information about my case history",
+   "body": "I need a list of all the cases opened by my company this year, with dates and outcomes, for an internal review. Can you send it?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-051",
+   "queue": "Customer Service",
+   "subject": "Thanks and closing the case",
+   "body": "Everything is solved now, please close the case. Thank you for the patience.",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-052",
+   "queue": "IT Support",
+   "subject": "Laptop will not connect to office wifi",
+   "body": "My laptop sees the office network but fails authentication with 'cannot connect to this network'. Phone connects fine. I changed my password yesterday, could that be it?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-053",
+   "queue": "IT Support",
+   "subject": "Request: new monitor and docking station",
+   "body": "Please arrange a second monitor and a docking station for my desk on the third floor. My manager approved it by email, I can forward the approval.",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-054",
+   "queue": "IT Support",
+   "subject": "printer on floor 2 offline",
+   "body": "the printer near the kitchen shows offline for everyone since monday",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-055",
+   "queue": "IT Support",
+   "subject": "Password expired and reset link fails",
+   "body": "My domain password expired. The self service reset page says 'token invalid' each time I click the link from the email. I cannot log in to anything.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-056",
+   "queue": "IT Support",
+   "subject": "Install software for design team",
+   "body": "Three new designers start Monday. Please install the vector editor and the font manager on their machines and create their accounts.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-057",
+   "queue": "IT Support",
+   "subject": "VPN disconnects every 10 minutes",
+   "body": "Working from home, the company VPN drops every ten minutes and I have to reconnect. Video calls die. Home router restarted already.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-058",
+   "queue": "IT Support",
+   "subject": "Need access to the shared finance folder",
+   "body": "I moved to the finance team this week and cannot open the shared finance folder. Could you add me to the right group?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-059",
+   "queue": "IT Support",
+   "subject": "Suspicious email received",
+   "body": "I received an email asking to confirm my credentials through a link. I did not click it. Where should I forward it so the security team can check?",
+   "style": "question",
+   "double_review": true
+  },
+  {
+   "id": "ext-060",
+   "queue": "IT Support",
+   "subject": "Mailbox full",
+   "body": "Outlook says my mailbox is full and I cannot send. Can you increase the quota or help me archive old mails?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-061",
+   "queue": "IT Support",
+   "subject": "Laptop battery swelling",
+   "body": "The battery of my work laptop looks swollen and the trackpad is lifting. I stopped using it. Please arrange a replacement as soon as possible.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-062",
+   "queue": "IT Support",
+   "subject": "Conference room display not working",
+   "body": "The display in room B does not show anything when we plug in a laptop. Cable looks fine. Meeting with a client in the afternoon.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-063",
+   "queue": "IT Support",
+   "subject": "Add me to the mailing list",
+   "body": "please add me to the all-staff mailing list, i do not receive the announcements",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-064",
+   "queue": "IT Support",
+   "subject": "Software license expired",
+   "body": "The license for the data analysis tool on my workstation says expired. Could you renew it or tell me who owns it?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-065",
+   "queue": "IT Support",
+   "subject": "Slow computer since update",
+   "body": "After the latest operating system update my computer takes ten minutes to start and the fan is always loud. Disk usage is at 100 percent in the task manager.",
+   "style": "detailed",
+   "double_review": true
+  },
+  {
+   "id": "ext-066",
+   "queue": "IT Support",
+   "subject": "Replace broken keyboard",
+   "body": "Some keys on my keyboard stopped working (E and R, unfortunately). Can I get a new one from the IT cabinet or do I need a ticket?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-067",
+   "queue": "IT Support",
+   "subject": "Request to unlock account",
+   "body": "My account was locked after too many wrong passwords. I am sure it was me. Please unlock it.",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-068",
+   "queue": "IT Support",
+   "subject": "Set up email on new phone",
+   "body": "I got a new phone and need the work email and calendar installed on it, following the mobile device policy. What are the steps?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-069",
+   "queue": "Billing and Payments",
+   "subject": "Charged twice for March",
+   "body": "My card was charged two times for the March subscription, same amount, same day. Please refund one of them.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-070",
+   "queue": "Billing and Payments",
+   "subject": "Invoice needs company tax number",
+   "body": "The last invoice has no tax registration number of my company. We cannot book it in accounting. Please issue a corrected invoice with the number on file.",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-071",
+   "queue": "Billing and Payments",
+   "subject": "why did my price go up",
+   "body": "my monthly price went from 29 to 34 and i got no notice, explain",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-072",
+   "queue": "Billing and Payments",
+   "subject": "Payment declined but money left my account",
+   "body": "The checkout said 'payment declined', yet my bank shows the amount as taken. I am not sure whether the order exists. Can you check?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-073",
+   "queue": "Billing and Payments",
+   "subject": "Change payment method",
+   "body": "I want to replace the credit card on file with a new one before the next billing date. Where do I do that?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-074",
+   "queue": "Billing and Payments",
+   "subject": "Request for payment receipt",
+   "body": "I need a receipt for the annual payment made in January, for my expense report.",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-075",
+   "queue": "Billing and Payments",
+   "subject": "Annual plan: prorated refund",
+   "body": "I downgraded from the annual business plan to the basic plan two months in. According to your terms the unused period should be credited. I have not seen it on my statement.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-076",
+   "queue": "Customer Service",
+   "subject": "Billing address change",
+   "body": "Please update the billing address on the account to our new office. The next invoice should already show it.",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-077",
+   "queue": "Billing and Payments",
+   "subject": "Unknown charge on my statement",
+   "body": "There is a charge from your company on my statement that I do not recognize, 12.90 on the 3rd. I cancelled my trial. Please explain.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-078",
+   "queue": "Billing and Payments",
+   "subject": "Pay by bank transfer instead",
+   "body": "Can we pay the yearly invoice by bank transfer instead of card? Our finance department does not allow cards. Which bank details should we use?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-079",
+   "queue": "Billing and Payments",
+   "subject": "Coupon not applied",
+   "body": "I used the spring coupon at checkout but the full price was charged. Please apply the discount or refund the difference.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-080",
+   "queue": "Billing and Payments",
+   "subject": "Invoice in different currency",
+   "body": "Our invoices are issued in dollars but our contract says euros. Please reissue the last three invoices in the right currency.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-081",
+   "queue": "Billing and Payments",
+   "subject": "Late fee dispute",
+   "body": "I was charged a late fee for an invoice I paid on time, I have the bank confirmation. Please remove the fee.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-082",
+   "queue": "Billing and Payments",
+   "subject": "tax on invoice",
+   "body": "is vat included in the price shown or added after",
+   "style": "terse",
+   "double_review": true
+  },
+  {
+   "id": "ext-083",
+   "queue": "Billing and Payments",
+   "subject": "Failed renewal, account suspended",
+   "body": "My renewal payment failed because the card expired, and the account is now suspended. I updated the card just now. Please retry the charge and reactivate.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-084",
+   "queue": "Billing and Payments",
+   "subject": "Statement for the last quarter",
+   "body": "Please send a statement of all payments and invoices from July to September in one file.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-085",
+   "queue": "Billing and Payments",
+   "subject": "Cancel auto-renewal",
+   "body": "I do not want the subscription to renew in November. How do I turn off auto renewal so I am not charged?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-086",
+   "queue": "Returns and Exchanges",
+   "subject": "Return request: wrong size",
+   "body": "I ordered the jacket in size M and received an L. I would like to exchange it for the correct size. The tags are still on.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-087",
+   "queue": "Returns and Exchanges",
+   "subject": "Item arrived damaged",
+   "body": "The ceramic lamp I ordered came with a cracked base. I took photos of the box and the product. How do I return it for a refund?",
+   "style": "detailed",
+   "double_review": true
+  },
+  {
+   "id": "ext-088",
+   "queue": "Returns and Exchanges",
+   "subject": "return label?",
+   "body": "need a return label for order 55102, the headphones are not what i expected",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-089",
+   "queue": "Returns and Exchanges",
+   "subject": "Exchange for a different color",
+   "body": "Could I swap the blue backpack for the same model in black? I received it five days ago and have not used it.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-090",
+   "queue": "Returns and Exchanges",
+   "subject": "Return window question",
+   "body": "I bought a blender 25 days ago and it stopped heating. Is it still inside the return period, or should I use the warranty instead?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-091",
+   "queue": "Returns and Exchanges",
+   "subject": "Refund not received after return",
+   "body": "You confirmed receiving my return two weeks ago and I still have no refund. Please tell me when it will arrive.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-092",
+   "queue": "Returns and Exchanges",
+   "subject": "Missing item in delivery",
+   "body": "My package contained the charger but not the cable listed on the packing slip. Can you send the missing part, or let me return the whole set?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-093",
+   "queue": "Returns and Exchanges",
+   "subject": "Gift return without receipt",
+   "body": "I received a watch as a gift and it does not fit my wrist. I do not have the receipt but I know the order was placed by my sister. Can we exchange it?",
+   "style": "casual",
+   "double_review": true
+  },
+  {
+   "id": "ext-094",
+   "queue": "Returns and Exchanges",
+   "subject": "Return shipping cost",
+   "body": "Who pays for the return shipping when the product is defective? The page only says 'conditions apply'.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-095",
+   "queue": "Returns and Exchanges",
+   "subject": "Wrong product sent",
+   "body": "I ordered a 500 gram coffee pack and got a tea sampler. Please arrange the exchange for the coffee.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-096",
+   "queue": "Returns and Exchanges",
+   "subject": "Store credit instead of refund",
+   "body": "For my returned shoes I would prefer a store credit instead of money back. Is it possible and do I get any bonus?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-097",
+   "queue": "Returns and Exchanges",
+   "subject": "Defective zipper",
+   "body": "The zipper of the travel bag broke on the second trip. I want an exchange for a new bag or my money back.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-098",
+   "queue": "Returns and Exchanges",
+   "subject": "Pickup of the return",
+   "body": "Can the carrier pick up the return at my home? I cannot go to a drop off point because of my work hours.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-099",
+   "queue": "Returns and Exchanges",
+   "subject": "exchange confirmation",
+   "body": "i sent back the item last week and still no confirmation of the exchange",
+   "style": "terse",
+   "double_review": true
+  },
+  {
+   "id": "ext-100",
+   "queue": "Returns and Exchanges",
+   "subject": "Partial return of an order",
+   "body": "My order had four pillow covers and I only want to return two of them. Can I do a partial return?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-101",
+   "queue": "Returns and Exchanges",
+   "subject": "Opened box, can I still return?",
+   "body": "I opened the packaging of the headset to test it and the sound is bad. Do you accept returns for opened items?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-102",
+   "queue": "Returns and Exchanges",
+   "subject": "Return of a mattress",
+   "body": "We would like to return the mattress after the trial period of 30 nights. Please send the instructions and the pickup schedule.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-103",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Is the platform down?",
+   "body": "Nobody in our team can open the platform since 9:40. Is there an outage on your side?",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-104",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Planned maintenance window",
+   "body": "We saw a banner about maintenance this weekend. What time exactly does it start and how long will the service be unavailable? We have customers who depend on it.",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-105",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Intermittent errors since morning",
+   "body": "Pages fail to load about every third request with a gateway error. It comes and goes. Your status page says all systems operational.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-106",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Outage report: API unreachable",
+   "body": "From our monitoring: your API has not answered for 17 minutes from three different regions. Please confirm the incident and an estimated recovery time.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-107",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Down again!!",
+   "body": "This is the third outage this month. My team cannot work and we lose money each time. I need an explanation and a plan.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-108",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Request for incident report",
+   "body": "Last Tuesday's outage affected our checkout for two hours. Please send the post incident report with the root cause for our records.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-109",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Maintenance notice came too late",
+   "body": "We got the maintenance email only 3 hours before it started. Could you notify us at least a week in advance? We need to inform our users.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-110",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Status page not updating",
+   "body": "The status page still shows green but login is failing for all of us. Can you update it and tell us what is happening?",
+   "style": "casual",
+   "double_review": true
+  },
+  {
+   "id": "ext-111",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Service slow in the evening",
+   "body": "Between 18:00 and 21:00 the service becomes very slow, every evening this week. Is it a capacity problem or a maintenance activity?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-112",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Mobile app cannot reach servers",
+   "body": "The mobile app says 'servers unavailable' but the website works. Maybe a regional outage?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-113",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Scheduled downtime for database migration",
+   "body": "Can you share the schedule for the database migration mentioned in the newsletter, and whether read only mode will be available during it?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-114",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Notification when service is back",
+   "body": "Please let me know by email as soon as the service is restored, I have a report to deliver today.",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-115",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Data center issue in Frankfurt",
+   "body": "Our users in Germany see errors while users elsewhere are fine. Do you have a problem in the Frankfurt data center?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-116",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Outage in the EU region since this morning",
+   "body": "Our users in the EU region cannot log in or open any project since about 08:15 and the status page shows nothing. Is there an incident, and when will the service be back?",
+   "style": "detailed",
+   "double_review": true
+  },
+  {
+   "id": "ext-117",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Emergency maintenance",
+   "body": "We received an alert about emergency maintenance without details. Is there any risk to our data and will the integrations need to be reconnected?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-118",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Login unavailable, server error 503",
+   "body": "Since a few minutes I only see 503 service unavailable on the login page. Everyone in the office has it.",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-119",
+   "queue": "Service Outages and Maintenance",
+   "subject": "Restore after outage",
+   "body": "After the outage this afternoon the last two hours of our entries are gone. Can you restore them from backup?",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-120",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Quote for 50 licenses",
+   "body": "We are evaluating your product for our sales team. Could you send a quote for 50 licenses on an annual contract, including onboarding?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-121",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Enterprise plan: what is included?",
+   "body": "Before we talk to a sales representative, can you list what the enterprise plan includes compared to business? Especially security and support levels.",
+   "style": "question",
+   "double_review": true
+  },
+  {
+   "id": "ext-122",
+   "queue": "Sales and Pre-Sales",
+   "subject": "demo?",
+   "body": "can i get a demo for my team next week, we are 8 people",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-123",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Volume discount",
+   "body": "We plan to buy 300 seats across three departments. Is there a volume discount and how is it structured?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-124",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Partnership proposal",
+   "body": "We are an integration consultancy with clients who could benefit from your platform. We would like to discuss a reseller or referral partnership.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-125",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Trial extension",
+   "body": "Our trial ends tomorrow but our security review is not finished. Could you extend it by two weeks so we can decide properly?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-126",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Pricing for non profits",
+   "body": "Do you have special pricing for non profit organizations? We are a small association with twelve staff.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-127",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Request a call with a sales engineer",
+   "body": "We need a technical call about single sign on, data residency and the API limits before our purchasing committee meets on the 14th.",
+   "style": "formal",
+   "double_review": true
+  },
+  {
+   "id": "ext-128",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Compare with competitor",
+   "body": "We are comparing you with another vendor. What would you say are the main differences, and can you provide customer references in the retail sector?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-129",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Contract length options",
+   "body": "Is it possible to sign for six months instead of a full year? We are not sure about the expansion yet.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-130",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Request for brochure",
+   "body": "Please send the product brochure and the price list to my colleague, she is preparing the budget.",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-131",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Free plan limits",
+   "body": "What are the exact limits of the free plan? If the limits fit, we may upgrade later when the team grows.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-132",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Proof of concept",
+   "body": "We would like to run a proof of concept with real data for one month. What does your pre sales team need from us to start?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-133",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Custom integration cost",
+   "body": "Is a custom integration with our ERP something you build and how is it priced, or do we need a partner for that?",
+   "style": "detailed",
+   "double_review": true
+  },
+  {
+   "id": "ext-134",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Interested in the education discount",
+   "body": "I teach at a university and want to use the tool in my classes with about 60 students. Is there an education offer?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-135",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Purchase order process",
+   "body": "Our procurement requires a purchase order and a signed quotation before payment. How does your sales process handle this?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-136",
+   "queue": "Sales and Pre-Sales",
+   "subject": "Looking for the right product",
+   "body": "I run a small online shop with two employees and I do not know which of your products fits us. Could someone from sales call me?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-137",
+   "queue": "Human Resources",
+   "subject": "Vacation request for August",
+   "body": "I would like to take vacation from August 11 to August 22. Please confirm the balance of days and the approval flow.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-138",
+   "queue": "Human Resources",
+   "subject": "Payslip not available",
+   "body": "My payslip for last month is not in the portal. Colleagues can see theirs. Can HR check?",
+   "style": "casual",
+   "double_review": true
+  },
+  {
+   "id": "ext-139",
+   "queue": "Human Resources",
+   "subject": "Question about parental leave",
+   "body": "My partner and I are expecting a child in spring. What is the parental leave policy and which documents do I need to prepare?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-140",
+   "queue": "Human Resources",
+   "subject": "Update bank details for salary",
+   "body": "I changed banks. Please update my bank account for the salary payment before the end of the month.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-141",
+   "queue": "Human Resources",
+   "subject": "benefits enrollment deadline",
+   "body": "when does the benefits enrollment close this year",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-142",
+   "queue": "Human Resources",
+   "subject": "Employment verification letter",
+   "body": "I need a letter confirming my employment, role and start date for a rental application. Please issue it in English.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-143",
+   "queue": "Human Resources",
+   "subject": "Complaint about a colleague",
+   "body": "I would like to report repeated disrespectful comments in meetings from a teammate. I prefer to talk to someone from HR in private.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-144",
+   "queue": "Human Resources",
+   "subject": "Remote work policy",
+   "body": "What is the current policy on working remotely? I would like to work from another country for three weeks and need to know the rules.",
+   "style": "question",
+   "double_review": true
+  },
+  {
+   "id": "ext-145",
+   "queue": "Human Resources",
+   "subject": "Sick leave certificate",
+   "body": "I was ill last week and have a medical certificate. Where do I submit it and who registers the absence?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-146",
+   "queue": "Human Resources",
+   "subject": "Training budget",
+   "body": "Does the company offer a yearly training budget? I found a course about data visualisation and want to know how to request it.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-147",
+   "queue": "Human Resources",
+   "subject": "Performance review dates",
+   "body": "When are the mid year performance reviews and who should I contact to schedule mine?",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-148",
+   "queue": "Human Resources",
+   "subject": "Change of emergency contact",
+   "body": "My emergency contact changed. Please update the details in my employee record. I can bring the form on Monday.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-149",
+   "queue": "Human Resources",
+   "subject": "Overtime compensation",
+   "body": "I worked three weekends for the release. How is overtime compensated, with pay or days off? Nobody told us.",
+   "style": "angry",
+   "double_review": false
+  },
+  {
+   "id": "ext-150",
+   "queue": "Human Resources",
+   "subject": "Referral bonus",
+   "body": "I recommended a friend who was hired in March. When is the referral bonus paid out?",
+   "style": "casual",
+   "double_review": true
+  },
+  {
+   "id": "ext-151",
+   "queue": "Human Resources",
+   "subject": "Onboarding schedule for new hire",
+   "body": "A new developer starts on the 3rd. Please send the onboarding agenda and the paperwork she has to sign.",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-152",
+   "queue": "Human Resources",
+   "subject": "Resignation process",
+   "body": "I have decided to resign. What are the steps, the notice period and what happens to my remaining vacation days?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-153",
+   "queue": "Human Resources",
+   "subject": "pension plan info",
+   "body": "how do i see my pension contributions",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-154",
+   "queue": "General Inquiry",
+   "subject": "Business hours",
+   "body": "What are your opening hours and are you open on public holidays?",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-155",
+   "queue": "General Inquiry",
+   "subject": "Where is your head office?",
+   "body": "I would like to send a document by post. Could you give me the address of your head office?",
+   "style": "casual",
+   "double_review": true
+  },
+  {
+   "id": "ext-156",
+   "queue": "General Inquiry",
+   "subject": "Question about your privacy practices",
+   "body": "Where is customer data stored, and do you share it with third parties? I could not find a clear answer on the website.",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-157",
+   "queue": "General Inquiry",
+   "subject": "Press contact",
+   "body": "I am a journalist writing about small business software. Who is the right person for press questions?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-158",
+   "queue": "General Inquiry",
+   "subject": "Do you have an app?",
+   "body": "Is there a mobile app or only the website?",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-159",
+   "queue": "General Inquiry",
+   "subject": "Careers",
+   "body": "Are there open positions in your engineering team in Europe? I could not find a careers page.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-160",
+   "queue": "General Inquiry",
+   "subject": "Certifications",
+   "body": "Which security certifications does your company hold? Our supplier questionnaire asks for them.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-161",
+   "queue": "General Inquiry",
+   "subject": "Sponsorship request",
+   "body": "Our local robotics club is looking for sponsors for a regional competition. Who handles sponsorship requests?",
+   "style": "detailed",
+   "double_review": true
+  },
+  {
+   "id": "ext-162",
+   "queue": "General Inquiry",
+   "subject": "Newsletter subscription",
+   "body": "How can I subscribe to your newsletter, and can I choose only product news without marketing?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-163",
+   "queue": "General Inquiry",
+   "subject": "Accessibility statement",
+   "body": "Do you publish an accessibility statement for your website and product?",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-164",
+   "queue": "General Inquiry",
+   "subject": "Suggestion for a feature page",
+   "body": "Just a general thought: a public roadmap page would be great. Not a problem, only an idea to pass along.",
+   "style": "casual",
+   "double_review": false
+  },
+  {
+   "id": "ext-165",
+   "queue": "General Inquiry",
+   "subject": "Which countries do you operate in?",
+   "body": "In which countries do you offer your services, and are prices shown in local currency?",
+   "style": "question",
+   "double_review": false
+  },
+  {
+   "id": "ext-166",
+   "queue": "General Inquiry",
+   "subject": "Company background",
+   "body": "I am writing a school project about technology companies. Could you tell me when your company was founded and how many people work there?",
+   "style": "detailed",
+   "double_review": false
+  },
+  {
+   "id": "ext-167",
+   "queue": "General Inquiry",
+   "subject": "Community events",
+   "body": "Do you organise any user meetups or webinars this year? I would love to join one.",
+   "style": "casual",
+   "double_review": true
+  },
+  {
+   "id": "ext-168",
+   "queue": "General Inquiry",
+   "subject": "Terms of service update",
+   "body": "Where can I read the changes made in the latest terms of service?",
+   "style": "terse",
+   "double_review": false
+  },
+  {
+   "id": "ext-169",
+   "queue": "General Inquiry",
+   "subject": "Environmental policy",
+   "body": "Does the company have a sustainability policy or a carbon reduction plan? We are collecting this for our own report.",
+   "style": "formal",
+   "double_review": false
+  },
+  {
+   "id": "ext-170",
+   "queue": "General Inquiry",
+   "subject": "Lost and found email",
+   "body": "I wrote to an address I found on a flyer, and I am not sure it is yours. What is the official contact email for general questions?",
+   "style": "detailed",
+   "double_review": false
+  }
+ ]
+}
