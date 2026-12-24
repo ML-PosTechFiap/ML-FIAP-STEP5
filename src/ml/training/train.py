@@ -150,6 +150,21 @@ def _crossfit_calibrated(oof, y_train, classes, method, groups=None) -> np.ndarr
     return result
 
 
+def _pip_requirements() -> list[str]:
+    """Declared by hand: letting MLflow infer them loads the model (and torch) in a subprocess, about a minute per
+    candidate on a CI runner, which made the Docker build exceed the job timeout."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    names = ("scikit-learn", "pandas", "numpy", "scipy", "joblib", "sentence-transformers", "skops")
+    pins = []
+    for name in names:
+        try:
+            pins.append(f"{name}=={version(name)}")
+        except PackageNotFoundError:
+            continue
+    return pins
+
+
 def _slug(label: str) -> str:
     return label.lower().replace(" ", "_")
 
@@ -411,6 +426,7 @@ def train(model_names: list[str] | None = None) -> dict:
                 signature=signature,
                 input_example=sample.iloc[:2],
                 skops_trusted_types=trusted_types(model),
+                pip_requirements=_pip_requirements(),
             )
             results.append(
                 {
