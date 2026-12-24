@@ -416,23 +416,11 @@ def train(model_names: list[str] | None = None) -> dict:
                 mlflow.log_artifacts(tmp, artifact_path="evaluation")
 
             model = fitted["model"]
-            sample = x_test.iloc[:5]
-            signature = infer_signature(sample, model.predict(sample))
-            # MLflow 3 stores sklearn models with skops (no arbitrary pickle): the types of this project and the
-            # scikit-learn helpers off skops' default allow-list are declared here, computed from the object itself.
-            info = mlflow.sklearn.log_model(
-                model,
-                name="model",
-                signature=signature,
-                input_example=sample.iloc[:2],
-                skops_trusted_types=trusted_types(model),
-                pip_requirements=_pip_requirements(),
-            )
             results.append(
                 {
                     **fitted,
                     "run_id": run.info.run_id,
-                    "model_uri": info.model_uri,
+                    "sample": x_test.iloc[:5],
                     "pipeline": model,
                     "technical": technical,
                     "per_class_f1": class_f1,
@@ -457,7 +445,23 @@ def train(model_names: list[str] | None = None) -> dict:
         print("Nenhum candidato cumpre a regra do campeão; mantendo o melhor por F1 macro na validação cruzada.")
     if old_best["name"] != best["name"]:
         print(f"O campeão muda: antes (split antigo) {old_best['name']}, agora (dev sem vazamento) {best['name']}.")
-    version = mlflow.register_model(best["model_uri"], REGISTERED_MODEL)
+    # Only the champion is logged as an MLflow model: serializing a model costs about a minute on a CI runner,
+    # and the other candidates keep their metrics, plots and reports in their runs.
+    with mlflow.start_run(run_id=best["run_id"]):
+        model = best["pipeline"]
+        sample = best["sample"]
+        signature = infer_signature(sample, model.predict(sample))
+        # MLflow 3 stores sklearn models with skops (no arbitrary pickle): the types of this project and the
+        # scikit-learn helpers off skops' default allow-list are declared here, computed from the object itself.
+        info = mlflow.sklearn.log_model(
+            model,
+            name="model",
+            signature=signature,
+            input_example=sample.iloc[:2],
+            skops_trusted_types=trusted_types(model),
+            pip_requirements=_pip_requirements(),
+        )
+    version = mlflow.register_model(info.model_uri, REGISTERED_MODEL)
     client = MlflowClient()
     client.set_registered_model_alias(REGISTERED_MODEL, "champion", version.version)
     client.set_model_version_tag(REGISTERED_MODEL, version.version, "selection_metric", SELECTION_METRIC)
