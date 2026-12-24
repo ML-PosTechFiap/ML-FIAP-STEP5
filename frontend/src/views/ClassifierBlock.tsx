@@ -4,6 +4,7 @@ import { Component, useEffect, useState, type ReactNode } from "react";
 import { Badge, Card, Delta, SectionHeader } from "../components/ui";
 import { api, errorMessage, type ClassifierReport, type ClassifierResponse, type ErrorBody } from "../lib/api";
 import { dec, pct, signed } from "../lib/labels";
+import { HonestEvaluation } from "./HonestEvaluation";
 
 type Load =
   | { state: "loading" }
@@ -48,6 +49,7 @@ function Ready({ data }: { data: ClassifierResponse }) {
         <time dateTime={report.generated_at}>{new Date(report.generated_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</time>
         {!previous && " · sem relatório anterior para comparar"}
       </p>
+      <HonestEvaluation report={report} />
       <ul aria-label="Indicadores do classificador" className="grid gap-4 sm:grid-cols-3">
         <Metric label="F1 macro (10 filas)" value={champion.f1_macro} change={diff(champion.f1_macro, previous?.champion.f1_macro)} />
         <Metric label="Acerto técnico x não técnico" value={technical.accuracy} change={diff(technical.accuracy, previous?.technical.accuracy)} />

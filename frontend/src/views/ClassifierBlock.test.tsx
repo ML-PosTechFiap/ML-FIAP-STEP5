@@ -76,7 +76,7 @@ describe("ClassifierBlock", () => {
     render(<ClassifierBlock />);
     await screen.findByRole("list", { name: "Indicadores do classificador" });
     const scrollable = screen.getAllByRole("region").filter((element) => element.className.includes("overflow-x-auto"));
-    expect(scrollable).toHaveLength(2);
+    expect(scrollable).toHaveLength(3); // honest evaluation, per class, compared models
     for (const region of scrollable) {
       expect(region.getAttribute("tabindex")).toBe("0");
       expect(region.getAttribute("aria-label")).toBeTruthy();

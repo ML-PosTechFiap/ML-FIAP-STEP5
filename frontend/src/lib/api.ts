@@ -168,6 +168,33 @@ export interface ClassifierRow {
   ece_before?: number;
   ece_after?: number;
   calibration_method?: string;
+  evaluation?: ClassifierEvaluation;
+}
+
+/** A metric with its 95% bootstrap interval, as written by the report. */
+export interface Interval {
+  value: number;
+  low: number;
+  high: number;
+}
+
+export interface EvaluationPart {
+  n: number;
+  f1_macro: Interval;
+  accuracy?: Interval;
+  /** What the bootstrap resampled: whole groups of near-duplicates or single rows. */
+  unit?: "group" | "row";
+  n_groups?: number;
+}
+
+/** The external set may be missing: then `available` is false and there are no numbers. */
+export type ExternalPart = { available: false } | ({ available: true } & EvaluationPart);
+
+export interface ClassifierEvaluation {
+  old_split: EvaluationPart;
+  leak_free: EvaluationPart;
+  hard_subset: EvaluationPart;
+  external: ExternalPart;
 }
 
 export interface ClassifierClass {
@@ -185,6 +212,9 @@ export interface ClassifierReport {
   n_train?: number;
   n_test?: number;
   baseline?: { name: string; f1_macro: number; technical_accuracy: number };
+  champion_changed?: boolean;
+  old_split_champion?: ClassifierRow;
+  split?: { n_old_test?: number; n_hard_subset?: number; dedup_threshold?: number; groups_crossing_train_test?: number };
   champion: ClassifierRow;
   candidates: ClassifierRow[];
   per_class: ClassifierClass[];
