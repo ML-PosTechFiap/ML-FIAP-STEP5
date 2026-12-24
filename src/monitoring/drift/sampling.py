@@ -12,7 +12,10 @@ from src.config import SEED, TEST_SIZE
 
 
 def test_split(data: pd.DataFrame) -> pd.DataFrame:
-    """Same split as src/ml/training/train.py (same seed, stratified), returns the test rows."""
+    """The OLD random split of train.py (same seed, stratified), returns the test rows.
+
+    Drift only needs a stable reference sample, so it keeps this split; the honest metrics use the grouped split.
+    """
     _, test = train_test_split(data, test_size=TEST_SIZE, stratify=data["label"], random_state=SEED)
     return test.reset_index(drop=True)
 

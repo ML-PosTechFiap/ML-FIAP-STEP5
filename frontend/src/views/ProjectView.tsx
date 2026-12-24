@@ -16,7 +16,7 @@ const STAGES: Stage[] = [
     title: "Triagem, API e tracking",
     weight: "20%",
     points: [
-      "Embeddings + SVM RBF: acurácia 0,674 e F1 macro 0,666 no teste (antes, TF-IDF + LogReg: 0,554 e 0,543)",
+      "TF-IDF + LogReg: F1 macro 0,281 [0,254–0,309] em divisão sem quase duplicatas (o 0,666 anterior era inflado por vazamento)",
       "7 candidatos comparados no MLflow, com validação cruzada e calibração; o melhor vai ao registry como champion",
       "FastAPI com /health, /triage e /chat",
     ],

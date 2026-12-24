@@ -9,7 +9,7 @@ Tudo roda em **Docker** e foi desenhado para escalar na nuvem com proteção de 
 
 | Etapa | Entrega | Onde |
 |---|---|---|
-| 1 — Triagem, API e tracking | embeddings + SVM (campeão; antes TF-IDF + LogisticRegression), MLflow local, FastAPI `/triage` | [Modelo e MLflow](#modelo-e-mlflow), [API](#api) |
+| 1 — Triagem, API e tracking | TF-IDF + LogisticRegression (campeão pelo critério sem vazamento), MLflow local, FastAPI `/triage` | [Modelo e MLflow](#modelo-e-mlflow), [API](#api) |
 | 2 — RAG e guardrails | `/chat` com LangChain, FAISS, Gemini e guardrails em camadas | [/chat](#chat--rag-sobre-o-manual-com-guardrails) |
 | 3 — Observabilidade e drift | Relatório HTML do Evidently e validação Pydantic | [Drift](#monitoramento-de-drift-evidently-ai) |
 | 4 — Docker, nuvem e governança | Dockerfile, compose, CI, arquitetura AWS e LGPD | [Docker](#docker), [Nuvem](#arquitetura-de-nuvem-aws), [LGPD](#privacy-by-design-lgpd) |
@@ -96,57 +96,44 @@ Usei 11.922 tickets em inglês e 10 filas (Technical Support, Product Support, B
 
 ## Modelo e MLflow
 
-Os candidatos são pipelines scikit-learn. Quatro usam TF-IDF de palavras (1–2 gramas, até 50 mil termos) com um classificador. Três usam os **embeddings locais do próprio RAG** (`all-MiniLM-L6-v2`, 384 números por texto, sem rede na execução): só embeddings + regressão logística, embeddings + TF-IDF + regressão logística, e embeddings + SVM com núcleo RBF. A divisão é estratificada 80/20, com semente 42 (9.537 tickets de treino, 2.385 de teste).
+Os candidatos são pipelines scikit-learn. Quatro usam TF-IDF de palavras (1–2 gramas, até 50 mil termos) com um classificador. Três usam os **embeddings locais do próprio RAG** (`all-MiniLM-L6-v2`, 384 números por texto, sem rede na execução): só embeddings + regressão logística, embeddings + TF-IDF + regressão logística, e embeddings + SVM com núcleo RBF. A divisão é estratificada 80/20, com semente 42 (9.537 de treino e 2.385 de teste na divisão antiga; 9.806 e 2.116 na divisão por grupos).
 
 Os hiperparâmetros saíram de uma validação cruzada de 3 folds feita só no treino (`src.ml.training.tune`, também registrada no MLflow). Para o SVM com embeddings: `gamma=2`, `C=10` (F1 macro de 0,571; `C=30` dá o mesmo; `gamma` 1, 4 e 8 dão 0,554, 0,556 e 0,444).
 
-### Como o campeão é escolhido
+### Avaliação honesta: o 0,666 estava inflado
 
-1. Cada candidato passa por uma **validação cruzada estratificada de 5 folds no treino** (média ± desvio do F1 macro) que também gera probabilidades "fora do fold".
-2. As probabilidades são **calibradas** (sigmoide ou isotônica, a de menor ECE) **com essas probabilidades do treino**. O teste nunca ajusta nem escolhe o calibrador: só mede. ECE é o erro médio entre a confiança do modelo e o quanto ele acerta (0 é perfeito).
-3. As métricas do teste vêm do argmax das probabilidades calibradas, a mesma regra que o `/triage` usa.
-4. Há também a métrica **técnico x não técnico**: as 4 filas de suporte (Technical Support, IT Support, Product Support, Service Outages and Maintenance, `TECHNICAL_QUEUES`) contra as outras 6. F1 por classe e matriz de confusão vão como artefatos no MLflow (`evaluation/technical_*`).
-5. **Viés de seleção:** o campeão é escolhido pelo F1 macro **no teste** (os 7 candidatos são comparados nas mesmas 2.385 linhas), então o F1 do teste do vencedor é ligeiramente otimista. A estimativa mais honesta é a **validação cruzada de 5 folds no treino: 0,594 ± 0,021** (contra 0,510 ± 0,020 do campeão anterior), que não usa o teste. Leia o ganho como "cerca de +8 p.p. na validação cruzada e +12 p.p. no teste", não só o número do teste.
-6. O **campeão só muda** se o F1 macro for maior ou igual ao de referência (`tfidf_logreg` medido na mesma execução) **e** a acurácia técnico x não técnico não cair. Entre os que passam, vale o maior F1 macro.
+O dataset é sintético e cheio de chamados quase idênticos. Na divisão aleatória 80/20, um terço do teste (33%) tinha um quase gêmeo no treino (similaridade ≥ 0,95, acerto de 96%). O F1 macro 0,666 do SVM com embeddings media memorização desses modelos de texto. Por isso a avaliação agora usa uma **divisão por grupos de quase duplicatas** (cosseno dos embeddings ≥ 0,85 ou mesmo texto limpo; nenhum grupo cruza treino e teste; método e sensibilidade a 0,80/0,85/0,90 em [docs/dataset.md](docs/dataset.md)). Intervalos são **IC 95% por bootstrap** (1.000 reamostragens, semente 42) sobre o teste de cada linha.
 
-### Resultado no conjunto de teste (2.385 tickets)
+| Modelo | (a) divisão antiga (n=2.385) | (b) sem vazamento (n=2.116) | (c) subconjunto difícil, sim. < 0,85 (n=629) | Conjunto externo (n=170) |
+|---|---:|---:|---:|---:|
+| **TF-IDF + LogisticRegression** ✅ campeão | 0,541 [0,504–0,570] | **0,281 [0,254–0,309]** | 0,308 [0,261–0,352] | 0,163 [0,107–0,209] |
+| TF-IDF + LinearSVC | 0,558 [0,524–0,587] | 0,269 [0,242–0,293] | 0,309 [0,261–0,353] | 0,170 [0,125–0,210] |
+| TF-IDF + ComplementNB | 0,465 [0,428–0,496] | 0,285 [0,260–0,310] | 0,318 [0,268–0,364] | 0,217 [0,160–0,269] |
+| TF-IDF + SGD modified-huber | 0,548 [0,516–0,576] | 0,283 [0,255–0,309] | 0,327 [0,277–0,371] | 0,208 [0,146–0,260] |
+| Embeddings + LogisticRegression | 0,311 [0,281–0,335] | 0,272 [0,249–0,297] | 0,278 [0,229–0,323] | 0,262 [0,208–0,304] |
+| Embeddings + TF-IDF + LogisticRegression | 0,556 [0,521–0,585] | 0,297 [0,269–0,322] | 0,296 [0,252–0,336] | 0,271 [0,213–0,315] |
+| Embeddings + SVM RBF (campeão antigo) | **0,666 [0,635–0,691]** | 0,257 [0,234–0,279] | 0,300 [0,253–0,347] | 0,149 [0,105–0,194] |
 
-| Modelo | F1 macro | Acurácia | Técnico x não | CV 5 folds (F1 macro) | ECE antes → depois (*) |
-|---|---:|---:|---:|---:|---:|
-| TF-IDF + LogisticRegression (C=30), campeão anterior | 0,5411 | 0,5564 | 0,7891 | 0,510 ± 0,020 | 0,026 → 0,027 |
-| TF-IDF + LinearSVC (C=2) | 0,5584 | 0,5614 | 0,7870 | 0,509 ± 0,025 | 0,109 → 0,043 |
-| TF-IDF + SGD modified-huber | 0,5484 | 0,5530 | 0,7870 | 0,489 ± 0,023 | 0,097 → 0,063 |
-| TF-IDF + ComplementNB (linha de base) | 0,4648 | 0,5073 | 0,7442 | 0,405 ± 0,029 | 0,223 → 0,033 |
-| Embeddings + LogisticRegression | 0,3071 | 0,4113 | 0,7216 | 0,283 ± 0,011 | 0,128 → 0,024 |
-| Embeddings + TF-IDF + LogisticRegression | 0,5500 | 0,5597 | 0,7908 | 0,513 ± 0,020 | 0,056 → 0,019 |
-| **Embeddings + SVM RBF (C=10, gamma=2)** ✅ | **0,6658** | **0,6742** | **0,8423** | 0,594 ± 0,021 | 0,185 → 0,038 |
+Valores são F1 macro. Acurácia e ECE com IC estão em `artifacts/quality/classifier.json` e na tela Qualidade (o campeão tem acurácia 0,415 em (b) e ECE 0,020). O "conjunto externo" são 170 chamados escritos à parte (17 por fila, `data/eval/triage_external.json`), sem hash igual e com similaridade máxima de 0,76 ao treino.
 
-O `tfidf_logreg` sem calibrar, que é o modelo que estava em produção, tinha F1 macro 0,5432 e acurácia 0,5539 (a calibração isotônica o deixa em 0,5411). O campeão novo ganha **+12,3 p.p. de F1 macro** e **+5,3 p.p. de acerto técnico x não técnico** sobre o campeão anterior, a meta de F1 macro de 0,60 foi atingida, e a validação cruzada concorda com a direção (0,594 contra 0,510), com desvios de cerca de 0,02.
+- **O que isso diz:** sem vazamento, **todos** os candidatos ficam entre 0,26 e 0,30 de F1 macro (acurácia ~0,42; a classe majoritária sozinha dá 0,286). A queda de 0,666 para 0,257 do SVM é a memorização de quase duplicatas, não um bug. Os intervalos de (b) se sobrepõem em quase todas as linhas, e o desvio na validação cruzada é ~0,04: **não dá para dizer que um modelo é melhor que outro**.
+- **Escolha do campeão (só no treino):** vale o maior F1 macro da validação cruzada em grupos, entre os candidatos com F1 e acerto técnico x não técnico pelo menos iguais ao de referência (`tfidf_logreg`, medido na mesma execução). Calibração (sigmoide ou isotônica, a de menor ECE) e limiar de roteamento usam só probabilidades fora do fold do treino. O conjunto externo e o teste sem vazamento só medem. Só um candidato passou na regra, o próprio `tfidf_logreg` (validação cruzada 0,264 ± 0,038): **o campeão voltou de embeddings + SVM para TF-IDF + LogisticRegression**. O `embedding_tfidf_logreg` tem CV maior (0,272), mas fica abaixo na acurácia técnica x não técnico (0,666 contra 0,671) e não é elegível; a diferença está no ruído.
+- **Esta mudança de campeão é uma decisão para o CTO**, não uma melhoria: é o modelo mais simples e rápido, empatado dentro do ruído com os demais.
+- **Roteamento:** o limiar da segunda fila técnica segue em 0,25 (padrão do `routing.py`); a avaliação `--routing` com o novo campeão manda 65/65 perguntas do manual ao RAG, dos 11 não técnicos 1 vai ao RAG (recusado pela barreira) e 0 recebem resposta do manual.
 
-Cada modelo é uma execução no experimento `support-ticket-triage`, com parâmetros, métricas (inclusive F1 por classe e antes/depois da calibração), matriz de confusão, relatório por classe, métricas técnico x não técnico, curva de confiabilidade e o modelo com assinatura. O campeão vai para o **Model Registry** (alias `champion`) e é exportado para `models/trained/triage_model.joblib`, que a API carrega uma vez ao iniciar. O relatório que a tela **Qualidade** do `/demo` lê (bloco "Classificador", com F1 macro, técnico x não técnico, tabela por fila e comparação com o relatório anterior) é `artifacts/quality/classifier.json`, gerado pelo treino; o anterior fica em `classifier_previous.json`.
+Cada modelo é uma execução no experimento `support-ticket-triage`, com parâmetros, métricas (inclusive as quatro avaliações acima e o `evaluation.json`), matriz de confusão, relatório por classe e modelo com assinatura. O campeão vai para o **Model Registry** (alias `champion`) e é exportado para `models/trained/triage_model.joblib`, que a API carrega ao iniciar. O relatório da tela **Qualidade** é `artifacts/quality/classifier.json` (esquema 1.1, sem campos nulos), gerado pelo treino; o anterior fica em `classifier_previous.json`. Rodar o treino duas vezes dá diferença 0,0 em todas as métricas e intervalos.
 
-### Calibração e limiar do roteamento
+### Limites conhecidos
 
-(*) A coluna "ECE antes" não é sempre o modelo cru: o `embedding_svc_rbf` já passa por uma sigmoide interna (`CalibratedClassifierCV`, necessária para o SVM produzir probabilidades) e, mesmo assim, ficou superconfiante (ECE 0,185 no teste); a calibração do projeto, ajustada nas probabilidades fora do fold do treino, o leva a 0,038. Ou seja, são duas calibrações em sequência, e o "antes" é o ECE depois da primeira. O limiar da "segunda fila técnica" do roteamento (`ROUTING_TOP2_MIN_PROBABILITY`) passou de 0,20 para **0,25**. Ele foi escolhido nas probabilidades calibradas **por cross-fit** no treino (nunca no teste): cada uma das 5 partes do treino é calibrada por uma curva ajustada só nas outras 4, de modo que o limiar não é escolhido nas mesmas linhas que ajustaram o calibrador final, pelo maior F1 da classe técnica: 0,8635 em 0,20 e 0,8639 a 0,8640 de 0,25 em diante (diferença de 0,0001, ruído). Com o cross-fit o máximo cai em 0,30 por 0,0001; como o platô é plano e `--routing` dá o mesmo resultado em 0,25 e 0,30 (manual 65/65, não técnicos 1 ao RAG), fica o menor valor do platô, 0,25. Antes do cross-fit (calibrador e limiar nas mesmas linhas) a grade também era plana a partir de 0,25. A grade completa está em `classifier.json` (`routing.grid`). Com as 65 perguntas do manual, o roteamento manda 65/65 ao RAG (eram 62/65 com o modelo anterior), e dos 11 chamados não técnicos 1 vai ao RAG (recusado pela barreira), 0 recebem resposta do manual e 10 são encaminhados (os mesmos números do modelo anterior).
-
-### Análise de erro e o teto medido
-
-- **Por fila (F1 no teste):** de 0,85 (Billing and Payments) a 0,57 (Sales and Pre-Sales). Customer Service (0,61), IT Support (0,60) e Product Support (0,64) ainda se confundem entre si: rótulos sobrepostos nesses dados.
-- **Revocação baixa em filas pequenas:** General Inquiry (0,50), Sales (0,50), Returns (0,53) e IT Support (0,53) têm precisão bem maior que revocação; o modelo acerta menos do que encontra nelas.
-- **Parte do ganho é de chamados repetidos entre treino e teste.** Para cada chamado de teste medimos a similaridade (cosseno dos embeddings) com o chamado de treino mais próximo. Acurácia exata da fila do campeão:
-
-| Mais parecido no treino | Chamados de teste | Acurácia |
-|---|---:|---:|
-| similaridade ≥ 0,95 | 788 (33%) | 0,959 |
-| 0,85 a 0,95 | 968 (41%) | 0,614 |
-| < 0,85 | 629 (26%) | 0,410 |
-
-  Ou seja, onde o chamado não tem parecido próximo no treino (similaridade < 0,85) a acurácia exata das 10 filas é 41%, contra 96% nos que têm um quase idêntico (um terço do teste). O SVM com `gamma` alto aproveita bem esses quase idênticos. O 0,666 de F1 macro é, portanto, o valor medido **neste split**; em chamados realmente novos o esperado fica abaixo disso. Não medimos um conjunto externo.
-- **Teto:** o que se mediu foi um teto prático deste dataset sintético: modelos lineares com palavras ficam em 0,54 a 0,56, e só o SVM com embeddings passou de 0,60. Não medimos o teto teórico (por exemplo, a taxa de rótulos contraditórios para textos iguais).
+- O dataset é sintético e com poucos sinais por texto: o teto honesto está perto de 0,3 de F1 macro, e Customer Service, IT Support e Product Support se confundem (rótulos sobrepostos). Não medimos o teto teórico.
+- O limiar de 0,85 é uma escolha; em 0,80 um único grupo ocupa 55% do dataset (divisão inutilizável) e em 0,90 sobra mais vazamento. O F1 fica em 0,28–0,32 nos três (docs/dataset.md). Grupos acima de 3% das linhas vão sempre ao treino (sem isso um grupo de 1.634 chamados ocupava 69% do teste); o teste fica com 17,8% das linhas em vez de 20%.
+- O conjunto externo é pequeno (170) e escrito à mão: IC largo (±0,05) e mais limpo que os dados reais. O holdout v1 do projeto está contaminado e não entra em nenhuma métrica.
+- A escolha entre sigmoide e isotônica (`choose_method`) usa metades aleatórias, não agrupadas, do treino; a amostra de referência do monitoramento de drift ainda usa a divisão antiga.
+- O ECE pequeno em (b) não se mantém no conjunto externo (0,128 no campeão): a confiança não se transfere para texto de outra origem.
 
 ### Custo em latência
 
-O embedding roda na CPU a cada chamado. Medido com o `TestClient` sobre a API real (370 requisições após 30 de aquecimento, `/triage`): o `tfidf_logreg` ficou com p50 1,8 ms e p95 4,3 a 5,7 ms (duas rodadas); o SVM com embeddings, p50 9,1 a 9,8 ms e **p95 14,1 a 17,3 ms (duas rodadas), cerca de 3 vezes maior**. A fração do embedding é ~5 ms; o SVM, ~1,5 ms. Em termos absolutos são ~10 ms a mais por chamado, mas é mais que o dobro, e isso não foi escondido: está no PR como decisão a tomar. Se a latência pesar mais que a qualidade, treinar só com `--models tfidf_logreg,tfidf_linearsvc,tfidf_complementnb,tfidf_sgd_modhuber` mantém um campeão TF-IDF.
+Medido com o `TestClient` sobre a API real (370 requisições após 30 de aquecimento, `/triage`), só medição: com o campeão TF-IDF + LogisticRegression, p50 1,6 ms e **p95 1,7 ms** (duas rodadas: 1,72 e 1,73 ms). Antes: SVM com embeddings p95 14,1 a 17,3 ms; TF-IDF anterior p95 4,3 a 5,7 ms (máquina e carga diferentes). Para voltar ao SVM com embeddings é preciso treinar com `--models` que o inclua e aceitar o custo de embedding (~5 ms por chamado) sem ganho de qualidade medível.
 
 ## API
 

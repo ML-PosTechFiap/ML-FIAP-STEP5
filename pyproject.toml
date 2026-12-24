@@ -68,7 +68,10 @@ explicit = true
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not heavy'"
+markers = [
+    "heavy: needs the real dataset and the local embedding model (about 1-2 min); run with pytest -m heavy",
+]
 
 [tool.ruff]
 line-length = 120
