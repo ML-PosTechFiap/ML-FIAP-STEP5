@@ -1,6 +1,6 @@
 {
   "schema_version": "1.1",
-  "generated_at": "2026-12-24T03:17:53+00:00",
+  "generated_at": "2026-12-24T06:20:48+00:00",
   "target": "queue",
   "seed": 42,
   "test_size": 0.2,
@@ -35,7 +35,7 @@
     "ece_after": 0.0498,
     "calibration_method": "isotonic",
     "cv_technical_accuracy": 0.6787,
-    "train_seconds": 180.4,
+    "train_seconds": 179.4,
     "evaluation": {
       "old_split": {
         "n": 2385,
@@ -152,7 +152,7 @@
     "ece_after": 0.0196,
     "calibration_method": "isotonic",
     "cv_technical_accuracy": 0.6711,
-    "train_seconds": 51.4,
+    "train_seconds": 51.7,
     "evaluation": {
       "old_split": {
         "n": 2385,
@@ -265,7 +265,7 @@
       "ece_after": 0.0196,
       "calibration_method": "isotonic",
       "cv_technical_accuracy": 0.6711,
-      "train_seconds": 51.4,
+      "train_seconds": 51.7,
       "evaluation": {
         "old_split": {
           "n": 2385,
@@ -376,7 +376,7 @@
       "ece_after": 0.0508,
       "calibration_method": "sigmoid",
       "cv_technical_accuracy": 0.6834,
-      "train_seconds": 13.1,
+      "train_seconds": 13.4,
       "evaluation": {
         "old_split": {
           "n": 2385,
@@ -395,9 +395,9 @@
             "high": 0.6002
           },
           "ece": {
-            "value": 0.0419,
-            "low": 0.0312,
-            "high": 0.0635
+            "value": 0.0427,
+            "low": 0.0319,
+            "high": 0.0636
           }
         },
         "leak_free": {
@@ -487,7 +487,7 @@
       "ece_after": 0.0252,
       "calibration_method": "sigmoid",
       "cv_technical_accuracy": 0.6867,
-      "train_seconds": 5.5,
+      "train_seconds": 5.3,
       "evaluation": {
         "old_split": {
           "n": 2385,
@@ -598,7 +598,7 @@
       "ece_after": 0.0556,
       "calibration_method": "isotonic",
       "cv_technical_accuracy": 0.6694,
-      "train_seconds": 4.4,
+      "train_seconds": 4.8,
       "evaluation": {
         "old_split": {
           "n": 2385,
@@ -709,7 +709,7 @@
       "ece_after": 0.0399,
       "calibration_method": "isotonic",
       "cv_technical_accuracy": 0.6105,
-      "train_seconds": 12.9,
+      "train_seconds": 13.2,
       "evaluation": {
         "old_split": {
           "n": 2385,
@@ -820,7 +820,7 @@
       "ece_after": 0.0266,
       "calibration_method": "isotonic",
       "cv_technical_accuracy": 0.6659,
-      "train_seconds": 67.3,
+      "train_seconds": 65.8,
       "evaluation": {
         "old_split": {
           "n": 2385,
@@ -931,7 +931,7 @@
       "ece_after": 0.0498,
       "calibration_method": "isotonic",
       "cv_technical_accuracy": 0.6787,
-      "train_seconds": 180.4,
+      "train_seconds": 179.4,
       "evaluation": {
         "old_split": {
           "n": 2385,

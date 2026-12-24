@@ -313,8 +313,9 @@ def train(model_names: list[str] | None = None) -> dict:
 
     # Fitting is the slow part (cross-validation + calibration + final fit, on both splits) and every fit is
     # independent: fixed seeds, embeddings already cached, no shared state. They run on threads; logging stays
-    # sequential. Same numbers as a sequential run, a fraction of the wall time (the Docker build trains inside
-    # a 30 minute CI job).
+    # sequential. Same numbers as a sequential run, up to float jitter between threads: F1 and the champion are
+    # identical; the ECE moved at most ~1e-3 (4th decimal) in one non-champion. A fraction of the wall time (the
+    # Docker build trains inside a 30 minute CI job).
     with ThreadPoolExecutor(max_workers=FIT_THREADS) as pool:
         pending = {
             name: (
