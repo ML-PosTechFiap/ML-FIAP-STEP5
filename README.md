@@ -609,6 +609,8 @@ HF_HUB_OFFLINE=1 uv run python -m src.rag.quality_report --no-holdout   # sem ho
 - Se o `report.json` atual não for um relatório válido (JSON quebrado ou sem os campos obrigatórios), ele não é copiado e o `previous.json` anterior é mantido.
 - Só as duas últimas execuções ficam guardadas. O gerador nunca escreve `null` nos campos que a API exige (`inputs.file`, `inputs.sha256`, `threshold_sweep.rows[].false_refusal`): sem holdout, a entrada ignorada usa texto vazio e `skipped: true`; sem perguntas do manual, a varredura do limiar fica sem linhas. Um relatório fora do schema responde 503 em `/demo/quality`.
 
+> Documentação consolidada da entrega da pós-graduação (arquitetura, guardrails, `previous.json`, drift e `/metrics` protegido): veja [`docs/entrega-pos.md`](docs/entrega-pos.md) e [`docs/observabilidade.md`](docs/observabilidade.md).
+
 ### Follow-up: antes e depois (F1/accuracy estritos, IC 95%)
 
 O "0,600" do holdout_v2 era `answer_hit` com `--rewriter none`; com o rewriter `followup` (PR #18) subiu a 0,667. Agora o relatório também traz accuracy e F1 macro por decisão (responder × recusar), com bootstrap sobre os casos (2000 reamostragens, semente 42). Detector e guarda de escopo foram calibrados **só no dev** (30 casos novos rotulados à mão: perguntas curtas e quase-domínio como Wi-Fi 7, IPv6, preço).
