@@ -1635,5 +1635,58 @@ def main() -> None:
         run(configs, hybrid=hybrid)
 
 
+def mrr_at_k(ranked_ids: list[str], relevant_ids: set[str], k: int = 5) -> float:
+    """Mean Reciprocal Rank at k for a single query."""
+    for idx, cid in enumerate(ranked_ids[:k], start=1):
+        if cid in relevant_ids:
+            return 1.0 / idx
+    return 0.0
+
+
+def recall_at_k(ranked_ids: list[str], relevant_ids: set[str], k: int = 5) -> float:
+    """Recall at k for a single query."""
+    if not relevant_ids:
+        return 0.0
+    hits = sum(1 for cid in ranked_ids[:k] if cid in relevant_ids)
+    return hits / len(relevant_ids)
+
+
+def benchmark_reranker(cases: list[dict[str, object]], k: int = 5) -> dict[str, dict[str, float]]:
+    """Offline before/after benchmark in MRR@k and Recall@k using OfflineReranker."""
+    from src.rag.retrieval.reranker import OfflineReranker
+
+    reranker = OfflineReranker()
+    before_mrr: list[float] = []
+    before_rec: list[float] = []
+    after_mrr: list[float] = []
+    after_rec: list[float] = []
+
+    for case in cases:
+        query = str(case["query"])
+        relevant_ids = set(case["relevant_ids"])  # type: ignore[arg-type]
+        candidates: list[dict[str, object]] = list(case["candidates"])  # type: ignore[arg-type]
+
+        before_ids = [str(c.get("chunk_id", "")) for c in candidates]
+        before_mrr.append(mrr_at_k(before_ids, relevant_ids, k=k))
+        before_rec.append(recall_at_k(before_ids, relevant_ids, k=k))
+
+        reranked = reranker.rerank(query, candidates, top_k=k)
+        after_ids = [r.chunk_id for r in reranked]
+        after_mrr.append(mrr_at_k(after_ids, relevant_ids, k=k))
+        after_rec.append(recall_at_k(after_ids, relevant_ids, k=k))
+
+    n = max(len(cases), 1)
+    return {
+        "before": {
+            f"mrr_at_{k}": round(sum(before_mrr) / n, 4),
+            f"recall_at_{k}": round(sum(before_rec) / n, 4),
+        },
+        "after": {
+            f"mrr_at_{k}": round(sum(after_mrr) / n, 4),
+            f"recall_at_{k}": round(sum(after_rec) / n, 4),
+        },
+    }
+
+
 if __name__ == "__main__":
     main()
