@@ -47,6 +47,19 @@ def test_verify_citation_groundedness_fails_for_hallucinated_snippet() -> None:
     assert report.missing_citations == ("c-01",)
 
 
+def test_verify_citation_groundedness_rejects_empty_snippet() -> None:
+    corpus = {"c-01": "Connect the ethernet cable to the WAN port."}
+    citations = [RankedEvidence(doc_id="manual-1", chunk_id="c-01", score=0.80, snippet="")]
+    report = verify_citation_groundedness(
+        answer="Connect the ethernet cable.",
+        citations=citations,
+        corpus_chunks=corpus,
+    )
+    assert report.grounded is False
+    assert report.citation_coverage == 0.0
+    assert report.missing_citations == ("c-01",)
+
+
 def test_evaluate_groundedness_aggregates_metrics() -> None:
     cases = [
         {

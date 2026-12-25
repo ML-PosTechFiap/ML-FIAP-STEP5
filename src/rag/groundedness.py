@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TypedDict
 
 from src.rag.retrieval.reranker import RankedEvidence
 
@@ -43,7 +44,7 @@ def verify_citation_groundedness(
     valid_snippets: list[str] = []
     for c in citations:
         chunk_text = corpus_chunks.get(c.chunk_id)
-        if chunk_text is None or c.snippet not in chunk_text:
+        if chunk_text is None or not c.snippet.strip() or c.snippet not in chunk_text:
             missing.append(c.chunk_id)
         else:
             valid_snippets.append(c.snippet)
@@ -62,16 +63,24 @@ def verify_citation_groundedness(
     )
 
 
-def evaluate_groundedness(cases: list[dict[str, object]], min_overlap: float = 0.25) -> dict[str, float]:
+class GroundednessCase(TypedDict):
+    """Input case for offline groundedness evaluation."""
+
+    answer: str
+    citations: list[RankedEvidence]
+    corpus_chunks: dict[str, str]
+
+
+def evaluate_groundedness(cases: list[GroundednessCase], min_overlap: float = 0.25) -> dict[str, float]:
     """Compute aggregate groundedness_rate and mean citation_coverage offline."""
     if not cases:
         return {"groundedness_rate": 0.0, "mean_citation_coverage": 0.0, "mean_token_overlap": 0.0}
 
     reports = [
         verify_citation_groundedness(
-            answer=str(case["answer"]),
-            citations=list(case["citations"]),  # type: ignore[arg-type]
-            corpus_chunks=dict(case["corpus_chunks"]),  # type: ignore[arg-type]
+            answer=case["answer"],
+            citations=case["citations"],
+            corpus_chunks=case["corpus_chunks"],
             min_overlap=min_overlap,
         )
         for case in cases
