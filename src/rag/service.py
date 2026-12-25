@@ -26,7 +26,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
 
 from src.guardrails.input_guard import check_input
-from src.guardrails.models import GuardrailResult, Reason
+from src.guardrails.models import Reason
 from src.guardrails.output_guard import check_output
 from src.guardrails.pii import mask_pii
 from src.guardrails.relevance import check_relevance
@@ -222,6 +222,22 @@ class SupportChatService:
                 resolved_question=text,
             )
 
+        if self.product_scope:
+            with _stage(timings, "input_guard"):
+                scope = check_product_scope(text, getattr(self.index, "vocabulary", frozenset()))
+            if scope.blocked:
+                logger.info("chat out_of_scope reason=%s", scope.reason)
+                return ChatOutcome(
+                    status="out_of_scope",
+                    answer=scope.message,
+                    reason=scope.reason,
+                    pii_masked=masked_types,
+                    flags=(["INPUT_PII_MASKED"] if masked_types else []) + flags,
+                    masked_types=masked_types,
+                    timings=timings,
+                    resolved_question=text if history is not None else None,
+                )
+
         with _stage(timings, "triage"):
             prediction = predictor.predict(text)
         outcome = ChatOutcome(
@@ -261,13 +277,7 @@ class SupportChatService:
         logger.info("chat to_rag reason=%s category=%s", outcome.routing.reason, prediction.category)
 
         outcome.sources = [Source(h.source, h.page, _excerpt(h.document.page_content), round(h.score, 4)) for h in hits]
-        relevance = (
-            check_product_scope(text, getattr(self.index, "vocabulary", frozenset()))
-            if self.product_scope
-            else GuardrailResult.ok()
-        )
-        if not relevance.blocked:
-            relevance = check_relevance(max(hit.relevance for hit in hits) if hits else None, self.relevance_threshold)
+        relevance = check_relevance(max(hit.relevance for hit in hits) if hits else None, self.relevance_threshold)
         if relevance.blocked:
             outcome.status, outcome.answer, outcome.reason = "out_of_scope", relevance.message, relevance.reason
             outcome.sources = []
