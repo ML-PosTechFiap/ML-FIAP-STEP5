@@ -39,3 +39,6 @@ models/vectorstore/*
 
 # Enunciado oficial do Datathon (material da FIAP): fica só na máquina local, não é publicado.
 /MLET - Datathon - Fase 5.pdf
+
+# Durable local anonymous feedback index
+/data/feedback.sqlite3*

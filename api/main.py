@@ -29,6 +29,7 @@ from src.config import (
     VECTORSTORE_DIR,
 )
 from src.ml.prediction.predictor import TriagePredictor
+from src.observability.feedback import PersistentInteractions
 from src.observability.interactions import InteractionLog, interaction_log_from_env
 from src.observability.logging import configure_logging
 from src.observability.metrics import ChatMetrics
@@ -115,11 +116,14 @@ def create_app(
     # set (or a log is passed in). JSON logs with the request id go to stderr.
     configure_logging()
     app.state.metrics = ChatMetrics()
+    app.state.metrics.recent = PersistentInteractions(os.getenv("FEEDBACK_DB_PATH", "data/feedback.sqlite3"))
     app.state.interaction_log = interaction_log if interaction_log is not None else interaction_log_from_env()
     app.state.chat_rate_limiter = SlidingWindowRateLimiter(chat_rate_limit_per_minute, clock=clock)
     app.state.trusted_proxy_hops = trusted_proxy_hops
-    # Optional Bearer token for GET /metrics. Empty (the default) leaves /metrics open, as before.
+    # Production refuses startup without a metrics credential; development remains compatible.
     app.state.metrics_token = (metrics_token if metrics_token is not None else os.getenv("METRICS_TOKEN", "")).strip()
+    if os.getenv("APP_ENV", "").strip().lower() == "production" and not app.state.metrics_token:
+        raise ValueError("METRICS_TOKEN is required when APP_ENV=production")
     app.add_middleware(RequestContextMiddleware)
     for router in ROUTERS:
         app.include_router(router)

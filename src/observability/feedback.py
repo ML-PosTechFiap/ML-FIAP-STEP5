@@ -1,4 +1,4 @@
-"""Feedback on answers (thumbs up/down): a bounded, in-memory index of recent /chat requests.
+"""Feedback index implementations: durable SQLite for the API, memory for isolated callers.
 
 What is kept per request id: the intent (category), the evidence scores and the vote. Never the question, the answer or
 anything the user typed. The index is what makes POST /feedback safe: an id that /chat never issued (or already
@@ -43,7 +43,7 @@ class RecentInteractions:
             while len(self._items) > self.max_items:
                 self._items.popitem(last=False)
 
-    def claim(self, request_id: str) -> tuple[FeedbackResult, _Entry | None]:
+    def claim(self, request_id: str, vote=None, reason=None) -> tuple[FeedbackResult, _Entry | None]:
         """Marks the first vote of a known request. Unknown id: ignored. Already voted: duplicate."""
         with self._lock:
             entry = self._items.get(request_id)
@@ -51,5 +51,64 @@ class RecentInteractions:
                 return "ignored", None
             if entry.voted:
                 return "duplicate", entry
+            entry.voted = True
+            return "recorded", entry
+
+
+class PersistentInteractions:
+    """SQLite index shared by workers on one host via a persistent local volume.
+
+    Each operation uses its own connection. BEGIN IMMEDIATE serializes claims across
+    processes. No prompt, answer or free text is stored. Not for network filesystems.
+    """
+
+    def __init__(self, path, max_items: int = MAX_TRACKED_REQUESTS) -> None:
+        import sqlite3
+        from pathlib import Path
+
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.max_items = max_items
+        with sqlite3.connect(self.path, timeout=30) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS feedback (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL UNIQUE,
+                category TEXT, best_score REAL, evidence_score REAL,
+                voted INTEGER NOT NULL DEFAULT 0, vote TEXT, reason TEXT)""")
+
+    def _connect(self):
+        import sqlite3
+
+        return sqlite3.connect(self.path, timeout=30)
+
+    def __len__(self) -> int:
+        with self._connect() as db:
+            return db.execute("SELECT count(*) FROM feedback").fetchone()[0]
+
+    def remember(self, request_id, category, best_score, evidence_score):
+        if not request_id or request_id == "-":
+            return
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "INSERT OR IGNORE INTO feedback(request_id,category,best_score,evidence_score) VALUES(?,?,?,?)",
+                (request_id, category, best_score, evidence_score),
+            )
+            db.execute(
+                "DELETE FROM feedback WHERE seq NOT IN (SELECT seq FROM feedback ORDER BY seq DESC LIMIT ?)",
+                (self.max_items,),
+            )
+
+    def claim(self, request_id, vote=None, reason=None):
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT category,best_score,evidence_score,voted FROM feedback WHERE request_id=?", (request_id,)
+            ).fetchone()
+            if row is None:
+                return "ignored", None
+            entry = _Entry(row[0], row[1], row[2], bool(row[3]))
+            if entry.voted:
+                return "duplicate", entry
+            db.execute("UPDATE feedback SET voted=1,vote=?,reason=? WHERE request_id=?", (vote, reason, request_id))
             entry.voted = True
             return "recorded", entry

@@ -21,7 +21,7 @@ def feedback(payload: FeedbackRequest, http: Request) -> FeedbackResponse:
     """Counts one vote per `request_id` (idempotent). It stores the vote, the reason code, the intent and the scores of
     that answer, never the question or any text. Same rate limit as /chat. An unknown id is ignored, not an error."""
     metrics = http.app.state.metrics
-    result, entry = metrics.recent.claim(payload.request_id)
+    result, entry = metrics.recent.claim(payload.request_id, payload.vote, payload.reason)
     if result == "recorded" and entry is not None:
         metrics.feedback.labels(payload.vote).inc()
         interaction_log = http.app.state.interaction_log

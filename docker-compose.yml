@@ -16,7 +16,12 @@ services:
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       CHAT_RATE_LIMIT_PER_MINUTE: ${CHAT_RATE_LIMIT_PER_MINUTE:-30}
+      APP_ENV: ${APP_ENV:-development}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      FEEDBACK_DB_PATH: /var/lib/copilot/feedback.sqlite3
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - feedback:/var/lib/copilot
     restart: unless-stopped
 
   mlflow:
@@ -28,3 +33,6 @@ services:
     ports:
       - "127.0.0.1:5050:5000"
     restart: unless-stopped
+
+volumes:
+  feedback:
