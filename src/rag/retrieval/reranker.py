@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
+_TOKEN_RE = re.compile(r"[^\W_]+")
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,8 @@ class OfflineReranker:
     """Re-ranks top-K retrieved chunks using lexical overlap and phrase match."""
 
     def rerank(self, query: str, candidates: list[dict[str, object]], top_k: int = 5) -> list[RankedEvidence]:
+        if top_k < 0:
+            raise ValueError("top_k must be non-negative")
         q_tokens = _tokenize(query)
         q_lower = query.strip().lower()
         scored: list[RankedEvidence] = []
@@ -34,7 +36,7 @@ class OfflineReranker:
             doc_id = str(item.get("doc_id", ""))
             chunk_id = str(item.get("chunk_id", ""))
             snippet = str(item.get("snippet", item.get("text", "")))
-            base_score = float(item.get("score", 0.0))
+            base_score = float(item.get("score") or 0.0)
 
             c_tokens = _tokenize(snippet)
             overlap = len(q_tokens & c_tokens) / max(len(q_tokens), 1)
