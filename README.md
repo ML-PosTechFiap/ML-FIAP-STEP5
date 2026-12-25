@@ -626,3 +626,27 @@ Limites honestos:
 - O F1 estrito 0,718 passa de 0,70 só no ponto: IC 0,50 a 0,90 (n=22), e já era 0,718 antes. O answer_hit do v2 é 0,667 (10 de 15; 1 caso vale 0,067).
 - As listas `_PRICE`, `_DEVICE_NAMES` e `_ATTRIBUTES` são curtas e vieram dos casos do dev; no v2 `wrong_evidence_near_domain` segue em 1,0. "how much" ficou fora de `_PRICE` porque recusaria "How much RAM does the router have?"; "cost/costs" entrou.
 - Perguntas sobre a banda ("Wi-Fi 2.4 GHz", "Wi-Fi 5 GHz") não são tratadas como geração de Wi-Fi; 802.11ac/n é recusado como recurso não suportado.
+
+### Feedback durável e métricas públicas (F2/F3)
+
+A API cria automaticamente o índice SQLite em `FEEDBACK_DB_PATH` (padrão local
+`data/feedback.sqlite3`). O Compose monta o volume `feedback` em `/var/lib/copilot`;
+a imagem prepara esse diretório para o usuário sem privilégios. Todas as réplicas
+no **mesmo host** devem montar o mesmo volume local. Não usar SQLite em NFS nem
+volumes independentes por réplica; múltiplos hosts exigem um banco compartilhado
+antes de escalar. Não apagar o volume para atualizar a aplicação.
+
+O índice mantém os últimos 5000 IDs e metadados de categoria/scores, voto e motivo
+fixo, sem pergunta/resposta/texto livre. A transação SQLite serializa o primeiro
+voto entre processos e reinícios. IDs antigos removidos pela retenção voltam a ser
+`ignored`, conforme o contrato existente. Cópias de segurança devem incluir o
+arquivo; restrinja o acesso ao diretório ao usuário da API.
+
+`APP_ENV=production` exige `METRICS_TOKEN` não vazio e recusa criar a aplicação sem
+ele. O scrape envia `Authorization: Bearer <token>`; a comparação usa
+`hmac.compare_digest`, com 401 para credencial ausente/incorreta. Em desenvolvimento
+o token continua opcional. Não publicar um ambiente development sem definir token.
+Prometheus e o JSONL de interações continuam por processo: não são uma segunda
+transação com o SQLite. Um crash após confirmar o voto pode perder esse incremento
+ou linha de log, mas não permite contar novamente o mesmo voto. O SQLite é a fonte
+durável do voto; métricas de processo zeram no reinício.

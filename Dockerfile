@@ -99,6 +99,8 @@ CMD ["mlflow", "ui", "--backend-store-uri", "sqlite:////app/artifacts/mlflow/mlf
 
 # API (alvo padrão). Segredos só no runtime: -e GOOGLE_API_KEY=... (nunca há .env na imagem).
 FROM base AS api
+ENV FEEDBACK_DB_PATH=/var/lib/copilot/feedback.sqlite3
+RUN install -d -m 0700 -o app -g app /var/lib/copilot
 ENV HF_HOME=/app/.cache/huggingface \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \
