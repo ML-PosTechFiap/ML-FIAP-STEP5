@@ -166,3 +166,18 @@ def test_single_digit_replaces_the_number_of_the_anchor():
 
 def test_short_question_without_anchor_is_ambiguous():
     assert resolve("and the deadline?", [], SHORT_VOCAB).status == "ambiguous"
+
+
+def test_composed_followup_in_history_does_not_steal_anchor_for_substitution():
+    history = [
+        {"question": "What is the speed of the 5 GHz band?", "answer": "2402 Mbps. [page 6]"},
+        {"question": "And how long does it take?", "answer": "Immediate. [page 6]"},
+    ]
+    resolved = resolve("and 2.4?", history, SHORT_VOCAB)
+    assert resolved.status == "rewritten"
+    assert resolved.question == "What is the speed of the 2.4 GHz band?"
+
+
+def test_empty_topic_anchor_is_ambiguous_instead_of_rewritten():
+    vague = {"question": "How do I fix the thing?", "answer": "Check the LED. [page 1]"}
+    assert resolve("and the port?", [vague], SHORT_VOCAB).status == "ambiguous"

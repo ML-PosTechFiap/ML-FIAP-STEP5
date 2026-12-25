@@ -573,7 +573,12 @@ def resolve(
     for turn in [_turn_parts(item) for item in list(history or [])[-MAX_HISTORY_TURNS:]]:
         resolved = _resolve_with(turn.question, anchors[-1] if anchors else None, vocab)
         if has_evidence(turn.answer) and resolved.status != "ambiguous":
-            anchors.append(resolved.question)
+            # Keep the underlying anchor when _compose only appended "(topic)" so a later _substitute
+            # ("and 2.4?") replaces into the original question rather than into a parenthesized suffix.
+            if resolved.status == "rewritten" and resolved.anchor and resolved.question.startswith(turn.question):
+                anchors.append(resolved.anchor)
+            else:
+                anchors.append(resolved.question)
     return _resolve_with(question, anchors[-1] if anchors else None, vocab)
 
 
@@ -589,4 +594,7 @@ def _resolve_with(question: str, anchor: str | None, vocabulary: frozenset[str])
     substituted = _substitute(anchor, content, question) if marker else None
     if substituted is not None:
         return FollowupResolution(substituted[:MAX_TICKET_CHARS], "rewritten", anchor)
-    return FollowupResolution(_compose(anchor, question), "rewritten", anchor)
+    composed = _compose(anchor, question)
+    if composed == question:
+        return FollowupResolution(question, "ambiguous")
+    return FollowupResolution(composed, "rewritten", anchor)

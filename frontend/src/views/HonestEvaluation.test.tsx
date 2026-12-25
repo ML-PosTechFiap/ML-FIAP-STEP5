@@ -109,6 +109,24 @@ describe("HonestEvaluation", () => {
     expect(screen.getByRole("row", { name: /Split sem vazamento/ }).textContent).toContain("IC95% por chamado");
   });
 
+  it("ignores null n_groups without rendering '(null grupos)'", () => {
+    const changed = structuredClone(report);
+    changed.champion.evaluation!.leak_free.n_groups = null;
+    changed.champion.evaluation!.old_split.n_groups = null;
+    render(<HonestEvaluation report={changed} />);
+    expect(screen.getByTestId("valid-number").textContent).not.toContain("null grupos");
+    expect(screen.getByRole("row", { name: /Split sem vazamento/ }).textContent).not.toContain("null grupos");
+  });
+
+  it("shows an alert and badge when a confidence interval is incoherent", async () => {
+    const changed = structuredClone(report);
+    changed.champion.evaluation!.hard_subset.f1_macro = { value: 0.7, low: 0.8, high: 0.75 };
+    const { container } = render(<HonestEvaluation report={changed} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/Intervalo de confiança incoerente/);
+    expect(screen.getByText("IC incoerente")).toBeTruthy();
+    expect(await violations(container)).toEqual([]);
+  });
+
   it.each([
     ["a part without f1_macro", (r: ClassifierReport) => { delete (r.champion.evaluation!.hard_subset as { f1_macro?: unknown }).f1_macro; }],
     ["a null part", (r: ClassifierReport) => { (r.champion.evaluation as unknown as Record<string, unknown>).leak_free = null; }],

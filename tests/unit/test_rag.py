@@ -373,7 +373,7 @@ def test_question_about_another_brand_is_refused_without_the_llm(manual_index):
     outcome = service(manual_index, llm).answer("my Netgear Orbi LED is amber", StubPredictor("Technical Support"))
     assert outcome.status == "out_of_scope" and outcome.reason == Reason.OUT_OF_SCOPE
     assert "Orbitlink AX3000" in outcome.answer and outcome.sources == [] and llm.prompts == []
-    assert outcome.routing is not None and outcome.routing.to_rag
+    assert outcome.routing is None and "triage" not in outcome.timings
 
 
 def test_network_settings_of_the_users_own_device_are_refused_with_its_own_message(manual_index):
@@ -395,3 +395,15 @@ def test_product_scope_can_be_turned_off_to_measure_it(manual_index):
     off = SupportChatService(manual_index, llm, TECHNICAL, top_k=4, relevance_threshold=0.2, product_scope=False)
     outcome = off.answer("my Netgear router: hold the RESET button", StubPredictor("Technical Support"))
     assert outcome.status == "answered"
+
+
+def test_product_scope_runs_before_triage_for_price_and_ipv6(manual_index):
+    llm = RecordingChatModel(answers=["x"])
+    non_tech = StubPredictor("Billing")
+    svc = service(manual_index, llm)
+    for question in ("How much does it cost?", "Does the Orbitlink AX3000 support IPv6?"):
+        outcome = svc.answer(question, non_tech)
+        assert outcome.status == "out_of_scope"
+        assert outcome.reason == Reason.OUT_OF_SCOPE
+        assert "triage" not in outcome.timings
+        assert llm.prompts == []

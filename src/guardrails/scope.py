@@ -52,7 +52,14 @@ _MANUAL_WIFI_AMENDMENT = "ax"
 _WIFI_GENERATION = re.compile(r"\bwi-?fi\s*(\d+e?)\b(?!\.\d|\s*ghz)")
 _WIFI_AMENDMENT = re.compile(r"\b802\.11\s*([a-z]+)\b")
 _IP_PROTOCOL = re.compile(r"\bipv\d\b")
-_PRICE = re.compile(r"\b(?:prices?|pricing|cost|costs)\b")  # the manual has no commercial data
+_PRICE = re.compile(
+    r"\b(?:prices?|pricing)\b"
+    r"|\bwhat\s+(?:does|will|would)\s+(?:\w+\s+){0,3}?cost\b"
+    r"|\bwhat\s+is\s+(?:the\s+)?cost\b"
+    r"|\bhow\s+much\s+(?:does|will|would)\s+(?:\w+\s+){0,3}?cost\b"
+    r"|\bhow\s+much\s+(?:is|are)\s+(?:it|this|that|the\s+(?:router|orbitlink|ax3000|device))\b"
+    r"|\b(?:the\s+)?cost\s+of\s+(?:the\s+|a\s+|this\s+)?(?:router|orbitlink|ax3000|device|it)\b"
+)  # the manual has no commercial data
 
 _OWN_PRODUCT = re.compile(r"\b(?:orbitlink|ax3000)\b")
 _ROUTER_NAMED = re.compile(r"\b(?:router|modem|mesh|extender|orbitlink|ax3000)\b")

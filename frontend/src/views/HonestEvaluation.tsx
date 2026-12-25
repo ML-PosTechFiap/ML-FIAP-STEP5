@@ -6,10 +6,11 @@ import { dec, pct } from "../lib/labels";
 
 const intervalLabel = (part: EvaluationPart) => (part.unit === "group" ? "IC95% por grupo" : part.unit === "row" ? "IC95% por chamado" : "IC95%");
 const interval = (part: EvaluationPart) => `${pct(part.f1_macro.value)} (${intervalLabel(part)} ${pct(part.f1_macro.low)} a ${pct(part.f1_macro.high)})`;
-const hasGroups = (part: EvaluationPart) => part.unit === "group" && part.n_groups !== undefined;
+const hasGroups = (part: EvaluationPart) => part.unit === "group" && isNumber(part.n_groups);
 const count = (part: EvaluationPart) => (hasGroups(part) ? `${part.n} (${part.n_groups} grupos)` : String(part.n));
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const isIncoherentInterval = (value: Interval) => value.low > value.value || value.value > value.high;
 const isInterval = (value: unknown): value is Interval => {
   const item = value as Interval | null | undefined;
   return !!item && isNumber(item.value) && isNumber(item.low) && isNumber(item.high);
@@ -68,6 +69,7 @@ export function HonestEvaluation({ report }: { report: ClassifierReport }) {
   const champion = report.champion;
   const leakFree = champion.evaluation?.leak_free;
   const oldValue = (report.old_split_champion ?? champion).evaluation?.old_split.f1_macro.value;
+  const hasIncoherent = table?.some((row) => row.part && isIncoherentInterval(row.part.f1_macro)) ?? false;
   return (
     <section aria-labelledby="honest-title" className="space-y-4">
       <Card className="p-5">
@@ -104,6 +106,11 @@ export function HonestEvaluation({ report }: { report: ClassifierReport }) {
               )}
               .
             </p>
+            {hasIncoherent && (
+              <div role="alert" className="mt-3 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-ink">
+                <span className="font-medium text-warn">Intervalo de confiança incoerente:</span> pelo menos uma avaliação tem limite inferior maior que o valor ou valor maior que o limite superior.
+              </div>
+            )}
             <div role="region" aria-label="F1 macro por tipo de avaliação, role para os lados" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
               <table className="w-full min-w-[560px] text-left text-sm">
                 <caption className="sr-only">F1 macro com intervalo de confiança de 95% do modelo em produção, por tipo de avaliação</caption>
@@ -121,7 +128,20 @@ export function HonestEvaluation({ report }: { report: ClassifierReport }) {
                         {row.letter ? `(${row.letter}) ` : ""}{row.title} {row.valid && <Badge tone="ok">válido</Badge>}
                         <span className="block text-xs font-normal text-ink-2">{row.hint}</span>
                       </th>
-                      <td className="py-2 pr-3 text-right">{row.part ? interval(row.part) : "indisponível"}</td>
+                      <td className="py-2 pr-3 text-right">
+                        {row.part ? (
+                          <>
+                            {interval(row.part)}
+                            {isIncoherentInterval(row.part.f1_macro) && (
+                              <span className="ml-2 inline-block">
+                                <Badge tone="warn">IC incoerente</Badge>
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          "indisponível"
+                        )}
+                      </td>
                       <td className="py-2 text-right text-ink-2">{row.part ? count(row.part) : "—"}</td>
                     </tr>
                   ))}

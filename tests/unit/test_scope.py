@@ -224,6 +224,20 @@ def test_other_wifi_amendments_are_unsupported(question, manual_words):
     assert finding is not None and finding.kind == "unsupported"
 
 
-@pytest.mark.parametrize("question", ["What does the router cost?", "What does it cost?"])
+@pytest.mark.parametrize(
+    "question",
+    ["What does the router cost?", "What does it cost?", "How much does it cost?", "How much is the router?"],
+)
 def test_cost_questions_are_unsupported(question, manual_words):
     assert other_product(question, manual_words)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Does enabling WPA3 have a performance cost on the router?",
+        "What is the speed cost of guest Wi-Fi?",
+    ],
+)
+def test_non_price_cost_phrases_are_not_refused(question, manual_words):
+    assert other_product(question, manual_words) is None
