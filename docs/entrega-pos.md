@@ -29,7 +29,7 @@ Este documento consolida a arquitetura, os guardrails, o pipeline de dados, a av
 
 - Detalhes completos em [`docs/observabilidade.md`](observabilidade.md).
 - **`GET /metrics`**: formato Prometheus, sem rate limit e fora do Swagger, para scrape em rede interna.
-- **Proteção opcional via `METRICS_TOKEN`**: quando definido, exige `Authorization: Bearer <token>` (comparação em tempo constante) e retorna `401` com `WWW-Authenticate: Bearer` se ausente ou inválido.
+- **Proteção via `METRICS_TOKEN`**: quando definido, exige `Authorization: Bearer <token>` (comparação em tempo constante) e retorna `401` com `WWW-Authenticate: Bearer` se ausente ou inválido. Sem token, retorna `503`; só `APP_ENV=development` explícito permite acesso anônimo. `APP_ENV=production` exige token na inicialização.
 - **Privacidade**: nenhuma pergunta, resposta ou PII bruto sai da requisição; apenas contadores, histogramas e descritores numéricos.
 
 ## 5. Testes Automatizados Offline

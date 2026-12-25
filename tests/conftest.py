@@ -27,6 +27,14 @@ TOY_TICKETS = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def isolated_observability(monkeypatch, tmp_path):
+    """Each test gets a durable file of its own; local scrapes explicitly opt into development."""
+    monkeypatch.setenv("FEEDBACK_DB_PATH", str(tmp_path / "feedback.sqlite3"))
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.delenv("METRICS_TOKEN", raising=False)
+
+
 @pytest.fixture(scope="session")
 def toy_model_path(tmp_path_factory):
     frame = pd.DataFrame({TEXT_COLUMN: [clean_text(text) for text, _ in TOY_TICKETS]})

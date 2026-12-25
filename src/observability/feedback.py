@@ -5,9 +5,12 @@ anything the user typed. The index is what makes POST /feedback safe: an id that
 forgotten) is ignored instead of counted, and a second vote for the same id does not count again.
 """
 
+import sqlite3
 import threading
 from collections import OrderedDict
+from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 MAX_TRACKED_REQUESTS = 5_000  # hard cap on memory: the oldest request is forgotten first
@@ -62,23 +65,29 @@ class PersistentInteractions:
     processes. No prompt, answer or free text is stored. Not for network filesystems.
     """
 
-    def __init__(self, path, max_items: int = MAX_TRACKED_REQUESTS) -> None:
-        import sqlite3
-        from pathlib import Path
-
+    def __init__(self, path: str | Path, max_items: int = MAX_TRACKED_REQUESTS) -> None:
+        if not str(path).strip() or str(path) == ":memory:":
+            raise ValueError("Feedback requires a persistent SQLite file")
+        if max_items < 1:
+            raise ValueError("max_items must be positive")
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.max_items = max_items
-        with sqlite3.connect(self.path, timeout=30) as db:
+        with self._connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS feedback (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL UNIQUE,
                 category TEXT, best_score REAL, evidence_score REAL,
                 voted INTEGER NOT NULL DEFAULT 0, vote TEXT, reason TEXT)""")
 
+    @contextmanager
     def _connect(self):
-        import sqlite3
-
-        return sqlite3.connect(self.path, timeout=30)
+        # sqlite3's connection context commits/rolls back, but does not close the connection.
+        db = sqlite3.connect(self.path, timeout=30)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def __len__(self) -> int:
         with self._connect() as db:

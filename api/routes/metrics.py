@@ -7,9 +7,11 @@ router = APIRouter(tags=["observability"])
 
 
 def _check_token(request: Request, token: str) -> None:
-    """Without METRICS_TOKEN nothing changes. With it, `Authorization: Bearer <token>` is required (constant time)."""
+    """Fail closed without a token, unless local development was explicitly selected."""
     if not token:
-        return
+        if getattr(request.app.state, "metrics_allow_anonymous", False):
+            return
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Métricas não configuradas.")
     scheme, _, given = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not hmac.compare_digest(given.strip().encode(), token.encode()):
         raise HTTPException(
