@@ -78,3 +78,21 @@ def test_evaluate_groundedness_aggregates_metrics() -> None:
     metrics = evaluate_groundedness(cases)
     assert metrics["groundedness_rate"] == 0.5
     assert metrics["mean_citation_coverage"] == 0.5
+
+
+def test_evaluate_groundedness_empty_and_whitespace_edges() -> None:
+    assert evaluate_groundedness([]) == {
+        "groundedness_rate": 0.0,
+        "mean_citation_coverage": 0.0,
+        "mean_token_overlap": 0.0,
+    }
+
+    report = verify_citation_groundedness(
+        answer="   ",
+        citations=[RankedEvidence(doc_id="d1", chunk_id="c1", score=0.5, snippet="   ")],
+        corpus_chunks={"c1": "Valid chunk text."},
+    )
+    assert report.grounded is False
+    assert report.citation_coverage == 0.0
+    assert report.token_overlap == 0.0
+    assert report.missing_citations == ("c1",)
