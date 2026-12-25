@@ -647,7 +647,9 @@ arquivo; restrinja o acesso ao diretório ao usuário da API.
 `APP_ENV=production` exige `METRICS_TOKEN` não vazio e recusa criar a aplicação sem
 ele. O scrape envia `Authorization: Bearer <token>`; a comparação usa
 `hmac.compare_digest`, com 401 para credencial ausente/incorreta. Em desenvolvimento
-o token continua opcional. Não publicar um ambiente development sem definir token.
+local explícito (`APP_ENV=development`), o token continua opcional. Sem token e sem
+essa opção explícita, `/metrics` responde 503; ambiente ausente, vazio ou desconhecido
+permanece fechado. Não publicar um ambiente development sem definir token.
 Prometheus e o JSONL de interações continuam por processo: não são uma segunda
 transação com o SQLite. Um crash após confirmar o voto pode perder esse incremento
 ou linha de log, mas não permite contar novamente o mesmo voto. O SQLite é a fonte

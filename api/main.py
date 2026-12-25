@@ -122,7 +122,9 @@ def create_app(
     app.state.trusted_proxy_hops = trusted_proxy_hops
     # Production refuses startup without a metrics credential; development remains compatible.
     app.state.metrics_token = (metrics_token if metrics_token is not None else os.getenv("METRICS_TOKEN", "")).strip()
-    if os.getenv("APP_ENV", "").strip().lower() == "production" and not app.state.metrics_token:
+    app_env = os.getenv("APP_ENV", "").strip().lower()
+    app.state.metrics_allow_anonymous = app_env == "development"
+    if app_env == "production" and not app.state.metrics_token:
         raise ValueError("METRICS_TOKEN is required when APP_ENV=production")
     app.add_middleware(RequestContextMiddleware)
     for router in ROUTERS:
