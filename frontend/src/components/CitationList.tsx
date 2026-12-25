@@ -17,8 +17,9 @@ export function CitationList({ citations }: { citations: CitationItem[] }) {
       <div className="flex flex-wrap gap-2">
         {citations.map((c, idx) => (
           <button
-            key={`${c.doc_id}-${c.chunk_id}`}
+            key={`${c.doc_id}-${c.chunk_id}-${idx}`}
             type="button"
+            aria-expanded={selectedIdx === idx}
             onClick={() => setSelectedIdx(selectedIdx === idx ? null : idx)}
             className="rounded border px-2 py-1 text-xs font-medium hover:bg-slate-100"
           >

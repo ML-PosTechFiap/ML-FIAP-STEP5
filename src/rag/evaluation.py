@@ -1647,7 +1647,7 @@ def recall_at_k(ranked_ids: list[str], relevant_ids: set[str], k: int = 5) -> fl
     """Recall at k for a single query."""
     if not relevant_ids:
         return 0.0
-    hits = sum(1 for cid in ranked_ids[:k] if cid in relevant_ids)
+    hits = len(set(ranked_ids[:k]) & relevant_ids)
     return hits / len(relevant_ids)
 
 

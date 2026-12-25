@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from src.rag.evaluation import benchmark_reranker, mrr_at_k, recall_at_k
 from src.rag.retrieval.reranker import OfflineReranker
 
@@ -54,3 +56,48 @@ def test_mrr_and_recall_and_benchmark_reranker() -> None:
     assert report["after"]["recall_at_5"] >= report["before"]["recall_at_5"]
     assert report["after"]["mrr_at_5"] == 1.0
     assert report["after"]["recall_at_5"] == 1.0
+
+
+def test_recall_at_k_deduplicates_ranked_ids() -> None:
+    assert recall_at_k(["c-1", "c-1", "c-2"], {"c-1", "c-2"}, k=3) == 1.0
+    assert recall_at_k(["c-1", "c-1"], {"c-1", "c-2"}, k=2) == 0.5
+
+
+def test_offline_reranker_supports_portuguese_accents() -> None:
+    reranker = OfflineReranker()
+    candidates = [
+        {
+            "doc_id": "manual-pt",
+            "chunk_id": "c-1",
+            "score": 0.9,
+            "snippet": "Verifique os cabos de energia.",
+        },
+        {
+            "doc_id": "manual-pt",
+            "chunk_id": "c-2",
+            "score": 0.6,
+            "snippet": "A configuração da autenticação não funciona sem conexão.",
+        },
+    ]
+    ranked = reranker.rerank("configuração autenticação conexão", candidates, top_k=2)
+    assert ranked[0].chunk_id == "c-2"
+    assert ranked[0].score > ranked[1].score
+
+
+def test_offline_reranker_handles_none_score_and_negative_top_k() -> None:
+    reranker = OfflineReranker()
+    candidates = [
+        {
+            "doc_id": "manual-1",
+            "chunk_id": "c-1",
+            "score": None,
+            "snippet": "Restart the router.",
+        }
+    ]
+    ranked = reranker.rerank("router", candidates, top_k=1)
+    assert len(ranked) == 1
+    assert ranked[0].chunk_id == "c-1"
+    assert ranked[0].score > 0.0
+
+    with pytest.raises(ValueError, match="top_k"):
+        reranker.rerank("router", candidates, top_k=-1)
