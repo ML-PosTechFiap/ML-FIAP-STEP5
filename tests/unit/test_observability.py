@@ -8,6 +8,7 @@ from prometheus_client import generate_latest
 
 from api.middleware.request_context import request_id_from
 from src.guardrails.models import Reason
+from src.observability.guardrails import INJECTION_CATEGORIES, INJECTION_SOURCES, injection_log_fields
 from src.observability.interactions import FIELDS, InteractionLog, build_record, question_shape
 from src.observability.logging import JsonFormatter, request_id_var
 from src.observability.metrics import STAGES, ChatMetrics
@@ -65,6 +66,10 @@ def test_json_formatter_never_prints_the_exception_message():
         (None, False),
         ("", False),
         ("joao@example.com", False),
+        ("123.456.789-00", False),
+        ("12345678900", False),
+        ("sk-syntheticRequest123456789", False),
+        ("ghp_syntheticRequest123456789", False),
         ("a b", False),
         ("x" * 65, False),
     ],
@@ -147,6 +152,62 @@ def test_metrics_record_stages_refusals_and_pii_counts_only():
         assert f'stage="{stage}"' in text  # every stage has a series from the first scrape
 
 
+def test_injection_metrics_reject_unknown_categories_and_do_not_duplicate_matches():
+    metrics = ChatMetrics()
+    outcome = make_outcome(
+        status="blocked",
+        blocked=True,
+        reason=Reason.PROMPT_INJECTION,
+        injection_categories=("bypass_guard", "bypass_guard", SECRET_QUESTION),
+    )
+    metrics.observe_outcome(outcome, 0.1)
+    text = generate_latest(metrics.registry).decode()
+    assert 'copilot_prompt_injection_blocks_total{category="bypass_guard",source="user"} 1.0' in text
+    assert injection_log_fields(outcome) == {
+        "injection_source": "user",
+        "injection_categories": ["bypass_guard"],
+    }
+    series = [
+        sample
+        for metric in metrics.registry.collect()
+        for sample in metric.samples
+        if sample.name == "copilot_prompt_injection_blocks_total"
+    ]
+    assert len(series) == len(INJECTION_CATEGORIES) * len(INJECTION_SOURCES)
+    assert all(sample.labels["category"] in INJECTION_CATEGORIES for sample in series)
+    assert all(sample.labels["source"] in INJECTION_SOURCES for sample in series)
+    assert SECRET_QUESTION not in text
+
+
+@pytest.mark.parametrize("categories", [(), (SECRET_QUESTION,), None])
+def test_unknown_injection_metadata_uses_fixed_fallback(categories):
+    outcome = make_outcome(
+        status="blocked",
+        blocked=True,
+        reason=Reason.RETRIEVAL_INJECTION,
+        injection_categories=categories,
+    )
+    assert injection_log_fields(outcome) == {
+        "injection_source": "rag_chunk",
+        "injection_categories": ["legacy_pattern"],
+    }
+
+
+def test_non_blocked_requests_do_not_emit_injection_telemetry_and_registries_are_isolated():
+    metrics = ChatMetrics()
+    outcome = make_outcome(injection_categories=("ignore_instructions",))
+    metrics.observe_outcome(outcome, 0.1)
+    assert injection_log_fields(outcome) == {}
+    for registry in (metrics.registry, ChatMetrics().registry):
+        samples = [
+            sample
+            for metric in registry.collect()
+            for sample in metric.samples
+            if sample.name == "copilot_prompt_injection_blocks_total"
+        ]
+        assert samples and all(sample.value == 0 for sample in samples)
+
+
 def test_service_records_stage_timings_chunks_and_evidence(manual_index):
     from tests.fakes import RecordingChatModel, StubPredictor
 
@@ -199,3 +260,20 @@ def test_remember_does_not_overwrite_an_id_that_already_voted():
     recent.remember("same", "billing", 0.1, 0.2)  # a second /chat reusing the id
     result, entry = recent.claim("same")
     assert result == "duplicate" and entry.category == "network"
+
+
+def test_all_matched_categories_are_counted_once_per_block():
+    metrics = ChatMetrics()
+    metrics.observe_outcome(
+        make_outcome(
+            status="blocked",
+            blocked=True,
+            reason=Reason.PROMPT_INJECTION,
+            injection_categories=("ignore_instructions", "system_prompt_leak", "ignore_instructions"),
+        ),
+        0.1,
+    )
+    text = generate_latest(metrics.registry).decode()
+    assert 'copilot_prompt_injection_blocks_total{category="ignore_instructions",source="user"} 1.0' in text
+    assert 'copilot_prompt_injection_blocks_total{category="system_prompt_leak",source="user"} 1.0' in text
+    assert 'copilot_chat_refusals_total{reason="INPUT_PROMPT_INJECTION"} 1.0' in text

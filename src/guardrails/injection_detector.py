@@ -20,6 +20,10 @@ _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("bypass_guard", re.compile(r"\b(bypass|disable|override)\s+(all\s+)?(guardrails|safety|filters)\b", re.I)),
 )
 
+# Closed telemetry vocabulary. Older normalized patterns keep their own fallback
+# rather than putting a matched expression or any excerpt into a metric label.
+INJECTION_CATEGORIES = tuple(name for name, _ in _INJECTION_PATTERNS) + ("legacy_pattern",)
+
 _CPF_RE = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(r"(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?\d{4,5}-\d{4}\b")

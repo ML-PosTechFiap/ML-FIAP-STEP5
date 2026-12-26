@@ -23,6 +23,7 @@ from api.dependencies.model import get_predictor
 from api.dependencies.rate_limit import limit_chat_requests
 from api.schemas.chat import ChatRequest, ChatResponse, GuardrailsOut, RoutingOut, SourceOut
 from src.ml.prediction.predictor import TriagePredictor
+from src.observability.guardrails import injection_log_fields
 from src.observability.interactions import build_record
 from src.rag.generation.llm import LLMUnavailableError
 from src.rag.service import ChatOutcome, SupportChatService
@@ -66,17 +67,20 @@ def _observe(http: Request, question: str, outcome: ChatOutcome, elapsed: float,
             "chat_request",
             extra={
                 "fields": {
-                    key: record[key]
-                    for key in (
-                        "status",
-                        "reason",
-                        "category",
-                        "chunks",
-                        "evidence_score",
-                        "pii_count",
-                        "total_ms",
-                        "stage_ms",
-                    )
+                    **injection_log_fields(outcome),
+                    **{
+                        key: record[key]
+                        for key in (
+                            "status",
+                            "reason",
+                            "category",
+                            "chunks",
+                            "evidence_score",
+                            "pii_count",
+                            "total_ms",
+                            "stage_ms",
+                        )
+                    },
                 }
             },
         )

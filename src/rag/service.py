@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
 
-from src.guardrails.input_guard import check_input
+from src.guardrails.input_guard import check_injection, check_input
 from src.guardrails.models import Reason
 from src.guardrails.output_guard import check_output
 from src.guardrails.pii import mask_pii
@@ -85,6 +85,7 @@ class ChatOutcome:
     evidence_score: float | None = None
     # Set only when the request had a history: the question that went on to the pipeline (masked, maybe rewritten).
     resolved_question: str | None = None
+    injection_categories: tuple[str, ...] = ()
 
 
 FOLLOWUP_AMBIGUOUS_ANSWER = (
@@ -207,6 +208,7 @@ class SupportChatService:
                 answer=guard.message,
                 blocked=True,
                 reason=guard.reason,
+                injection_categories=guard.injection_categories,
                 masked_types=masked_types,
                 timings=timings,
             )
@@ -253,8 +255,18 @@ class SupportChatService:
         )
         with _stage(timings, "retrieval"):
             hits = self.index.search(text, k=self.top_k)
-        outcome.chunks = len(hits)
-        outcome.evidence_score = round(max(hit.relevance for hit in hits), 4) if hits else None
+            outcome.chunks = len(hits)
+            outcome.evidence_score = round(max(hit.relevance for hit in hits), 4) if hits else None
+            # Retrieved documents are untrusted too. Never send a detected instruction
+            # to the model, even if another hit contains legitimate support evidence.
+            for hit in hits:
+                guard = check_injection(hit.document.page_content, source="rag_chunk")
+                if guard.blocked:
+                    outcome.status, outcome.answer = "blocked", guard.message
+                    outcome.blocked, outcome.reason = True, guard.reason
+                    outcome.injection_categories = guard.injection_categories
+                    logger.info("chat retrieval blocked reason=%s", guard.reason)
+                    return outcome
         intent = ticket_intent(text) if self.intent_routing else None
         outcome.routing = decide_route(
             prediction,
