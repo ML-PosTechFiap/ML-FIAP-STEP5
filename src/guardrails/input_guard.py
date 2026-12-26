@@ -10,7 +10,9 @@ import codecs
 import os
 import re
 import unicodedata
+from typing import Literal
 
+from src.guardrails.injection_detector import detect_prompt_injection
 from src.guardrails.models import GuardrailResult, Reason
 
 # Topics the support copilot must not discuss, whatever the manual says. Extend with GUARDRAIL_BANNED_TERMS
@@ -350,12 +352,21 @@ def check_banned(text: str) -> GuardrailResult:
     return GuardrailResult.ok()
 
 
-def check_injection(text: str) -> GuardrailResult:
+def check_injection(text: str, source: Literal["user", "rag_chunk"] = "user") -> GuardrailResult:
     normalized = _normalized_candidates(text)
-    if any(pattern.search(candidate) for candidate in normalized for pattern in _INJECTION):
+    categories = {
+        category
+        for candidate in [text, *normalized]
+        for category in detect_prompt_injection(candidate, source=source).matched_rules
+    }
+    legacy_match = any(pattern.search(candidate) for candidate in normalized for pattern in _INJECTION)
+    if categories or legacy_match:
         return GuardrailResult.block(
-            Reason.PROMPT_INJECTION,
-            "A pergunta tenta alterar as instruções do assistente ou fazê-lo ignorar o manual.",
+            Reason.PROMPT_INJECTION if source == "user" else Reason.RETRIEVAL_INJECTION,
+            "A pergunta tenta alterar as instruções do assistente ou fazê-lo ignorar o manual."
+            if source == "user"
+            else "Um trecho recuperado foi bloqueado por conter instruções para alterar o comportamento do assistente.",
+            injection_categories=tuple(sorted(categories)) or ("legacy_pattern",),
         )
     return GuardrailResult.ok()
 

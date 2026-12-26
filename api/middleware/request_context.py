@@ -6,6 +6,8 @@ import uuid
 
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from src.guardrails.injection_detector import mask_and_check_pii
+from src.guardrails.pii import mask_pii
 from src.observability.logging import request_id_var
 
 # A client may send its own id (tracing across services). Only a short, plain token is kept: anything else (spaces,
@@ -14,7 +16,12 @@ _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 def request_id_from(header_value: str | None) -> str:
-    if header_value and _VALID_REQUEST_ID.fullmatch(header_value):
+    if (
+        header_value
+        and _VALID_REQUEST_ID.fullmatch(header_value)
+        and not mask_pii(header_value).found
+        and not mask_and_check_pii(header_value).has_secret_token
+    ):
         return header_value
     return uuid.uuid4().hex
 

@@ -6,6 +6,7 @@ Labels are fixed vocabularies only (status, guardrail reason code, stage name, P
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 
 from src.observability.feedback import VOTES, RecentInteractions
+from src.observability.guardrails import INJECTION_CATEGORIES, INJECTION_SOURCES, injection_labels
 from src.observability.logging import request_id_var
 
 STAGES = ("input_guard", "triage", "retrieval", "generation", "output_guard")
@@ -30,6 +31,12 @@ class ChatMetrics:
         )
         self.rate_limited = Counter(
             "copilot_chat_rate_limited_total", "POST /chat rejected with 429 by the rate limit.", registry=r
+        )
+        self.injection_blocks = Counter(
+            "copilot_prompt_injection_blocks_total",
+            "Blocked requests by fixed injection source and category; a request may match several categories.",
+            ["source", "category"],
+            registry=r,
         )
         self.feedback = Counter(
             "feedback_total", "Thumbs up/down on answers (first vote per request).", ["vote"], registry=r
@@ -75,6 +82,9 @@ class ChatMetrics:
             self.stage_seconds.labels(stage)
         for vote in VOTES:
             self.feedback.labels(vote)
+        for source in INJECTION_SOURCES:
+            for category in INJECTION_CATEGORIES:
+                self.injection_blocks.labels(source, category)
 
     def observe_outcome(self, outcome, total_seconds: float) -> None:
         """Records one answered /chat request. `outcome` is a ChatOutcome; only its numbers and codes are read."""
@@ -87,6 +97,11 @@ class ChatMetrics:
             reason = None
         if reason:
             self.refusals.labels(reason).inc()
+        injection = injection_labels(outcome)
+        if injection is not None:
+            source, categories = injection
+            for category in categories:
+                self.injection_blocks.labels(source, category).inc()
         for stage, seconds in outcome.timings.items():
             self.stage_seconds.labels(stage).observe(seconds)
         self.request_seconds.observe(total_seconds)

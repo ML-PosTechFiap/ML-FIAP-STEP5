@@ -18,6 +18,7 @@ Formato texto do Prometheus. O registro é por aplicação, então cada `create_
 |---|---|---|---|
 | `copilot_chat_requests_total` | contador | `status` (answered, blocked, out_of_scope, not_found, routed, unavailable, error) | Volume e mistura de desfechos |
 | `copilot_chat_refusals_total` | contador | `reason` (código do guardrail, ex. `RETRIEVAL_OUT_OF_SCOPE`, `ANSWER_NOT_FOUND`) | Por que o copiloto recusou ou bloqueou |
+| `copilot_prompt_injection_blocks_total` | contador | `source` (`user`, `rag_chunk`), `category` (lista fixa abaixo) | Bloqueios de injeção direta e indireta antes de chamar o LLM |
 | `copilot_chat_rate_limited_total` | contador | | Respostas 429 |
 | `copilot_chat_pii_masked_total` | contador | `type` | Quantos dados pessoais foram mascarados (só a contagem) |
 | `copilot_chat_stage_seconds` | histograma | `stage` (input_guard, triage, retrieval, generation, output_guard) | Latência por etapa. `triage` é extra em relação às quatro pedidas |
@@ -34,6 +35,12 @@ Exemplos de consulta (PromQL):
     sum(rate(copilot_chat_requests_total{status="out_of_scope"}[1h])) / sum(rate(copilot_chat_requests_total[1h]))
 
     sum(increase(feedback_total{vote="down"}[1d])) / sum(increase(feedback_total[1d]))
+
+### Categorias de prompt injection
+
+`category` aceita somente `ignore_instructions`, `system_prompt_leak`, `jailbreak_persona`, `role_delimiter`, `bypass_guard` e `legacy_pattern` (regras normalizadas anteriores sem categoria específica). `source=user` inclui a pergunta atual e perguntas do histórico; `source=rag_chunk` identifica instruções nos trechos recuperados. As 12 séries começam em zero por aplicação. O contador incrementa uma vez por categoria distinta da primeira decisão que bloqueou a requisição, sem texto, regex, identificador de documento ou request_id nos rótulos. Uma decisão pode corresponder a mais de uma categoria: sua soma não representa o número de requisições bloqueadas; use `copilot_chat_refusals_total` para isso.
+
+A entrada continua retornando HTTP 400 com `INPUT_PROMPT_INJECTION`. Um trecho suspeito interrompe o pipeline sem chamar o LLM, retorna HTTP 200 com `status=blocked`, `RETRIEVAL_PROMPT_INJECTION` e sem fontes; é um problema no contexto recuperado, não um erro de entrada do usuário. Os checks anteriores de entrada e o mascaramento de PII são preservados. O detector é determinístico, roda localmente e não usa chaves pagas. Regras léxicas podem ter falsos positivos e não garantem detectar toda injeção.
 
 **Exposição:** `/metrics` não tem rate limit e não aparece no Swagger. Exponha só na rede interna (scrape do Prometheus/ADOT na VPC), nunca pelo WAF/ALB público.
 
@@ -53,7 +60,9 @@ O Copilot (`/demo`) mostra 👍/👎 em cada resposta. O corpo é `{"request_id"
 
 Cada linha é um JSON com `ts`, `level`, `logger`, `request_id`, `message` e campos extras. A requisição `chat_request` traz `status`, `reason`, `category`, `chunks`, `evidence_score`, `pii_count`, `total_ms` e `stage_ms`.
 
-- `request_id`: vem do cabeçalho `X-Request-ID` se casar com `[A-Za-z0-9._-]{1,64}`; senão a API gera um uuid4. É devolvido no mesmo cabeçalho da resposta, então dá para correlacionar um chamado do usuário com a linha de log.
+Nos bloqueios de injeção, `chat_request` acrescenta `injection_source` e `injection_categories`, com os mesmos códigos fixos das métricas. Metadados desconhecidos são descartados, nunca convertidos em texto livre. O JSONL opcional mantém seu contrato e registra o motivo fixo do bloqueio, sem adicionar o conteúdo detectado.
+
+- `request_id`: vem do cabeçalho `X-Request-ID` se casar com `[A-Za-z0-9._-]{1,64}` e não contiver PII ou token secreto reconhecido pelos scanners; senão a API gera um uuid4. É devolvido no mesmo cabeçalho da resposta, então dá para correlacionar um chamado do usuário com a linha de log. Use identificadores opacos, nunca nomes, documentos ou credenciais.
 - Nível: `LOG_LEVEL` (padrão `INFO`).
 
 ## 3. Log de interações e job de drift/qualidade
