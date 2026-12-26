@@ -5,7 +5,7 @@ Este documento consolida a arquitetura, os guardrails, o pipeline de dados, a av
 ## 1. Arquitetura e Guardrails
 
 - **API FastAPI** ([`src/`](../src/)): expõe `/chat`, `/feedback`, `/demo/quality`, `/health` e `/metrics`.
-- **Guardrails de entrada e saída** ([`src/guardrails/`](../src/guardrails/)): detecção/mascaramento de PII sem registrar texto bruto, bloqueio de prompt injection e recusa fora de escopo (`RETRIEVAL_OUT_OF_SCOPE`, `ANSWER_NOT_FOUND`).
+- **Guardrails de entrada e saída** ([`src/guardrails/`](../src/guardrails/)): detecção/mascaramento de PII sem registrar texto bruto, detector offline de prompt injection/jailbreak ([`src/guardrails/injection_detector.py`](../src/guardrails/injection_detector.py)), bloqueio de domínio vizinho ([`src/guardrails/scope.py`](../src/guardrails/scope.py)) e recusa fora de escopo (`RETRIEVAL_OUT_OF_SCOPE`, `ANSWER_NOT_FOUND`).
 - **Pipeline RAG offline** ([`src/rag/`](../src/rag/)): indexação do manual, expansão de consulta com sinônimos ([`src/rag/evidence.py`](../src/rag/evidence.py)) e reescrita de follow-up ([`src/rag/followup.py`](../src/rag/followup.py), contrato em [`docs/followup-contract.md`](followup-contract.md)).
 
 ## 2. Pipeline de Dados e Deduplicação
