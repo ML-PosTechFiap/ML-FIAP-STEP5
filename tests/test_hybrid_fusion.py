@@ -51,3 +51,26 @@ def test_rrf_validates_inputs() -> None:
         reciprocal_rank_fusion({}, max_per_doc=0)
     with pytest.raises(ValueError, match="non-negative"):
         reciprocal_rank_fusion({"dense": []}, weights={"dense": -1.0})
+
+
+def test_rrf_handles_empty_sources_and_deterministic_tie_breaking() -> None:
+    source_a = [RankedChunk(doc_id="doc-b", chunk_id="c1", text="B1", score=0.9, source="a")]
+    source_b = [RankedChunk(doc_id="doc-a", chunk_id="c1", text="A1", score=0.9, source="b")]
+
+    fused = reciprocal_rank_fusion({"a": source_a, "b": source_b, "empty": []}, k=60, top_k=5)
+
+    assert [(c.doc_id, c.chunk_id) for c in fused] == [("doc-a", "c1"), ("doc-b", "c1")]
+
+
+def test_rrf_zero_weight_source_contributes_zero_score() -> None:
+    dense = [RankedChunk(doc_id="doc-a", chunk_id="c1", text="A1", score=0.9, source="dense")]
+    lexical = [RankedChunk(doc_id="doc-b", chunk_id="c1", text="B1", score=0.9, source="lexical")]
+
+    fused = reciprocal_rank_fusion(
+        {"dense": dense, "lexical": lexical},
+        weights={"dense": 1.0, "lexical": 0.0},
+        top_k=2,
+    )
+
+    assert fused[0].doc_id == "doc-a"
+    assert fused[1].rrf_score == 0.0
