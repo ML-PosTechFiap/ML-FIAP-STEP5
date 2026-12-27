@@ -77,3 +77,7 @@ Somente leitura. Mesmo controle de `/metrics`: `Authorization: Bearer <METRICS_T
 - Nomes próprios e endereços não são cobertos pelo masker; revise antes de compartilhar fora do time.
 - `groundedness` e `question` não existem no log padrão; sem eles esses sinais ficam ausentes.
 - Latência lógica (#50) não equivale a tempo de parede.
+
+## Tela "Revisão" (demo)
+
+A aba **Revisão** do front (`/demo`) consome `GET /review/failures`: resumo por tipo, grupos por impacto (tipo, quantidade, impacto, categoria, status, motivo, primeira e última data) e exemplos expansíveis. Se `question_masked` for `null` ou vier ausente, mostra a assinatura do grupo, com o motivo: com `text_included: false`, "texto oculto pela API (FAILURE_QUEUE_INCLUDE_TEXT=1 para exibir)"; só com `text_included: true` e campo `null`, "o log não tem o texto da pergunta"; quando `text_included` for `true` (ou houver texto), avisa que não é garantidamente anonimizado. Sem arquivo (`available: false`) mostra um estado vazio com o comando para gerá-lo e cita `FAILURE_QUEUE_PATH`/`FAILURE_QUEUE_DIR`. Em 401 pede o `METRICS_TOKEN`; em 503 explica que o servidor está sem token. Os estados 401, 503 e erro de rede têm o botão "Tentar de novo" com contador de tentativas (reenviar o mesmo token faz nova busca). O token fica só na memória do componente: ele se perde ao trocar de aba do front (a aba é desmontada) e ao recarregar a página. Código: `frontend/src/views/ReviewView.tsx`.
