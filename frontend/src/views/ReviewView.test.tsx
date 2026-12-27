@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FailureGroup, FailureQueue } from "../lib/api";
-import { groupSignature, groupTitle, hasQuestionText, summaryRows } from "../lib/review";
+import { groupSignature, groupTitle, hasQuestionText, showTextWarning, summaryRows } from "../lib/review";
 import { ReviewView } from "./ReviewView";
 
 const withText: FailureGroup = {
@@ -48,6 +48,7 @@ const stripText = (group: FailureGroup): FailureGroup => {
 const queue: FailureQueue = {
   schema_version: 1,
   available: true,
+  text_included: true,
   summary: {
     lines_skipped: 0,
     interactions: 201,
@@ -59,7 +60,7 @@ const queue: FailureQueue = {
   groups: [noText, withText],
 };
 
-const noTextQueue: FailureQueue = { ...queue, groups: [stripText(withText), stripText(noText)] };
+const noTextQueue: FailureQueue = { ...queue, text_included: false, groups: [stripText(withText), stripText(noText)] };
 
 const unavailable: FailureQueue = { schema_version: 1, available: false, summary: null, groups: [] };
 
@@ -82,6 +83,12 @@ describe("review helpers", () => {
     expect(hasQuestionText([withText])).toBe(true);
     expect(hasQuestionText([stripText(withText)])).toBe(false);
     expect(hasQuestionText([{ ...stripText(noText), examples: [{ ref: "r", question_masked: "x" }] }])).toBe(true);
+  });
+  it("warns on text_included, with presence as the fallback", () => {
+    expect(showTextWarning({ text_included: true, groups: [stripText(withText)] })).toBe(true);
+    expect(showTextWarning({ text_included: false, groups: [stripText(withText)] })).toBe(false);
+    expect(showTextWarning({ groups: [withText] })).toBe(true); // older API: no flag, text present
+    expect(showTextWarning({ text_included: false, groups: [withText] })).toBe(true); // flag false but text present: still warn
   });
   it("orders the summary by type priority and keeps unknown types last", () => {
     const rows = summaryRows({ low_evidence: 3, mystery: 1, injection_blocked: 5 });
@@ -130,6 +137,13 @@ describe("ReviewView", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Exemplos \(1\)/ })[0]);
     expect(screen.getByText(/Sem texto da pergunta/)).toBeTruthy();
     expect(groupTitle(stripText(withText))).toBe(groupSignature(withText));
+  });
+
+  it("warns on text_included:true even when no group carries text", async () => {
+    respond(200, { ...noTextQueue, text_included: true });
+    render(<ReviewView />);
+    await screen.findByRole("list", { name: "Grupos de falha" });
+    expect(screen.getByRole("note").textContent).toMatch(/não garantidamente anonimizado/);
   });
 
   it("warns that the text is not guaranteed anonymized when it comes", async () => {

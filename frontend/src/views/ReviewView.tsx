@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Badge, Card, SectionHeader, PageHeader } from "../components/ui";
 import { api, errorMessage, type ErrorBody, type FailureGroup, type FailureQueue } from "../lib/api";
 import { REASON_LABEL } from "../lib/labels";
-import { VOTE_REASON_TEXT, exampleTitle, groupTitle, hasQuestionText, summaryRows, typeLabel, typeTone, withGroupDefaults } from "../lib/review";
+import { VOTE_REASON_TEXT, exampleTitle, groupTitle, showTextWarning, summaryRows, typeLabel, typeTone, withGroupDefaults } from "../lib/review";
 
 type Load =
   | { state: "loading" }
@@ -168,10 +168,10 @@ function Ready({ queue }: { queue: FailureQueue }) {
   const groups = (queue.groups ?? []).map(withGroupDefaults);
   return (
     <div className="space-y-6">
-      {hasQuestionText(groups) && (
+      {showTextWarning({ text_included: queue.text_included, groups }) && (
         <div role="note" className="flex items-start gap-2 rounded-xl border border-warn/30 bg-warn-soft p-3 text-sm text-warn">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>Texto de perguntas não garantidamente anonimizado: o mascaramento cobre só e-mail, CPF/CNPJ, cartão, telefone e IP. Revise antes de compartilhar fora do time.</span>
+          <span>Texto de perguntas não garantidamente anonimizado: o mascaramento não cobre nomes próprios nem endereços. Revise antes de compartilhar fora do time.</span>
         </div>
       )}
       <Summary queue={queue} />

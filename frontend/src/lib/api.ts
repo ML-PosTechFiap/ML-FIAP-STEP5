@@ -274,6 +274,8 @@ export interface FailureSummary {
 export interface FailureQueue {
   schema_version: number;
   available: boolean;
+  /** True when the API runs with FAILURE_QUEUE_INCLUDE_TEXT=1: question_masked may come, not guaranteed anonymized. */
+  text_included?: boolean;
   summary: FailureSummary | null;
   groups: FailureGroup[];
 }

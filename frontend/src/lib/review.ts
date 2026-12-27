@@ -50,6 +50,9 @@ export function withGroupDefaults(group: FailureGroup): FailureGroup {
   return { ...group, also_types: group.also_types ?? [], vote_reasons: group.vote_reasons ?? {}, examples: group.examples ?? [] };
 }
 
-/** True when any group or example carries question text: then the screen warns that it is not guaranteed anonymized. */
+/** Warn when the API says it included text (text_included), or, as a fallback, when any group or example carries it. */
+export const showTextWarning = (queue: { text_included?: boolean; groups: FailureGroup[] }) =>
+  queue.text_included === true || hasQuestionText(queue.groups ?? []);
+
 export const hasQuestionText = (groups: FailureGroup[]) =>
   groups.some((group) => Boolean(group.question_masked) || (group.examples ?? []).some((example) => Boolean(example.question_masked)));
