@@ -281,6 +281,7 @@ Os números desta seção vêm destes comandos, rodados no repositório (offline
 | `... --diagnostics` | perguntas erradas, recusas indevidas, varredura do limiar e tokens por trecho |
 | `... --bootstrap` | bootstrap pareado de cada chunking contra 800/150 |
 | `... --compare-retrieval` | bootstrap pareado: híbrido menos denso, em 800/150 |
+| `uv run python -m src.rag.threshold_calibration [--details]` | calibração independente do limiar (`data/eval/threshold_calibration.json`, 70 perguntas, dev/test, IC bootstrap); resultado em [`docs/rag-threshold-calibration.md`](docs/rag-threshold-calibration.md): 0,45 mantido |
 | `... --answers` | `answer_hit` do respondedor offline, pelo mesmo serviço do `/chat` |
 | `... --followup [--rewriter none\|oracle\|followup] [--splits dev,holdout,holdout_v2] [--details]` | perguntas de seguimento com `history` (`data/eval/followup.json`, 105 casos: dev 57, holdout 26, holdout_v2 22; os holdouts não servem para calibrar); contrato em `docs/followup-contract.md` |
 | `... --routing` | roteamento do `/chat` e varredura de regras alternativas |
