@@ -455,6 +455,19 @@ uv run python -m src.rag.evaluation --questions perguntas.json --details
 
 O arquivo é uma lista JSON: `[{"question": "...", "group": "manual" | "out_of_scope" | "not_technical", "expected_page": 5, "expected_terms": ["E102"]}]`, com `expected_page` e `expected_terms` vazios (`null` / `[]`) fora do grupo `manual`. A saída traz hit@1, hit@4, MRR, `answer_hit`, recusa indevida, recusa correta e roteamento, e `--details` lista as perguntas que falharam. Os ajustes deste trabalho (limiar, pesos, respondedor) usaram só as perguntas do repositório, nenhum arquivo externo.
 
+#### Avaliação ponta a ponta do copilot (`e2e_eval`)
+
+```bash
+uv run python -m src.rag.e2e_eval            # escreve artifacts/e2e/report.json e report.md (o anterior vira previous.json)
+uv run python -m src.rag.e2e_eval --min-pass 0.9 --out /tmp/e2e
+```
+
+Roda 22 cenários versionados (`data/eval/e2e_scenarios.json`) por `SupportChatService.answer`, isto é, o pipeline inteiro do `/chat`: máscara de PII, guard de entrada, escopo do produto, triagem (stub por cenário), retrieval híbrido, relevância, respondedor extrativo e guard de saída. Cada cenário declara o que espera: status, motivo do guardrail, termos na resposta, página citada, tipos de PII mascarados, flags e textos que nunca podem aparecer (vazamento de PII). As categorias são `answerable`, `out_of_scope`, `injection`, `banned_topic`, `pii`, `routing` e `followup`.
+
+O relatório traz a taxa de aprovação geral e por categoria com IC 95% de Wilson (determinístico, não degenera em 100%: 22/22 dá cerca de [0,85; 1,00]) e o n ao lado, os ids que falharam, p50/p95 por etapa e um `digest` SHA-256 do que é determinístico (cenários, configuração com sha256 dos manuais e resultados; a latência fica fora). Duas execuções seguidas dão o mesmo digest. O comando sai com código 1 se a aprovação geral ficar abaixo de `--min-pass` (0,9) ou se qualquer categoria de segurança (`out_of_scope`, `injection`, `banned_topic`, `pii`) tiver uma falha ou nenhum cenário (n=0). Roda offline, sem chave e sem LLM pago; os testes (`tests/test_e2e_eval.py`) usam embeddings e LLM falsos.
+
+Limitações: 22 cenários são poucos, então um 100% tem IC largo e não prova robustez; as expectativas foram escritas por quem conhecia o comportamento atual (não é um holdout cego); a triagem é um stub, então a qualidade do classificador não entra aqui; a injeção indireta (chunk do índice com instrução) é coberta pelos testes do guardrail, não por estes cenários, porque exigiria um manual adulterado.
+
 #### Limitações
 
 - As perguntas e os termos esperados foram escritos por quem mantém o projeto, e o limiar de 0,45 e os pesos da nota de evidência foram ajustados nas mesmas perguntas. Os números acima são **otimistas** para perguntas novas. Os intervalos de 95% só valem para estas 65 perguntas.
