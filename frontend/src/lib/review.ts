@@ -43,9 +43,13 @@ export function groupSignature(group: Pick<FailureGroup, "type" | "category" | "
 /** The question text, or the signature when the log had none. */
 export const groupTitle = (group: FailureGroup) => group.question_masked || groupSignature(group);
 
-export const exampleTitle = (example: { question_masked: string | null }) => example.question_masked || "Sem texto da pergunta (só a referência)";
+export const exampleTitle = (example: { question_masked?: string | null }) => example.question_masked || "Sem texto da pergunta (só a referência)";
 
 /** Defensive read: a group with missing optional lists never blanks the screen. */
 export function withGroupDefaults(group: FailureGroup): FailureGroup {
   return { ...group, also_types: group.also_types ?? [], vote_reasons: group.vote_reasons ?? {}, examples: group.examples ?? [] };
 }
+
+/** True when any group or example carries question text: then the screen warns that it is not guaranteed anonymized. */
+export const hasQuestionText = (groups: FailureGroup[]) =>
+  groups.some((group) => Boolean(group.question_masked) || (group.examples ?? []).some((example) => Boolean(example.question_masked)));

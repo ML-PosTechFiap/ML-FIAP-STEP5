@@ -238,8 +238,9 @@ export type FailureType =
 
 export interface FailureExample {
   ref: string;
-  question_masked: string | null;
-  question_sha256: string | null;
+  /** Absent (not null) unless the API runs with FAILURE_QUEUE_INCLUDE_TEXT; treat absent and null alike. */
+  question_masked?: string | null;
+  question_sha256?: string | null;
 }
 
 export interface FailureGroup {
@@ -252,9 +253,9 @@ export interface FailureGroup {
   status: string | null;
   reason: string | null;
   vote_reasons: Record<string, number>;
-  /** Null when the log has no question text (the default log never has it): the group signature stands in. */
-  question_masked: string | null;
-  question_sha256: string | null;
+  /** Absent or null when there is no question text (default API, or a log without it): the group signature stands in. */
+  question_masked?: string | null;
+  question_sha256?: string | null;
   first_ts: string | null;
   last_ts: string | null;
   examples: FailureExample[];

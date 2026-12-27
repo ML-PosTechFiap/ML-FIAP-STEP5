@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FailureGroup, FailureQueue } from "../lib/api";
-import { groupSignature, groupTitle, summaryRows } from "../lib/review";
+import { groupSignature, groupTitle, hasQuestionText, summaryRows } from "../lib/review";
 import { ReviewView } from "./ReviewView";
 
 const withText: FailureGroup = {
@@ -39,6 +39,12 @@ const noText: FailureGroup = {
   examples: [{ ref: "ref2222", question_masked: null, question_sha256: null }],
 };
 
+// Default API (no FAILURE_QUEUE_INCLUDE_TEXT): the text keys are absent, not null.
+const stripText = (group: FailureGroup): FailureGroup => {
+  const { question_masked: _q, question_sha256: _h, ...rest } = group;
+  return { ...rest, examples: group.examples.map(({ ref }) => ({ ref })) };
+};
+
 const queue: FailureQueue = {
   schema_version: 1,
   available: true,
@@ -52,6 +58,8 @@ const queue: FailureQueue = {
   },
   groups: [noText, withText],
 };
+
+const noTextQueue: FailureQueue = { ...queue, groups: [stripText(withText), stripText(noText)] };
 
 const unavailable: FailureQueue = { schema_version: 1, available: false, summary: null, groups: [] };
 
@@ -69,6 +77,11 @@ describe("review helpers", () => {
     expect(groupTitle(withText)).toBe(withText.question_masked);
     expect(groupTitle(noText)).toBe(groupSignature(noText));
     expect(groupSignature(noText)).toBe("Injeção bloqueada · Billing · blocked · INPUT_PROMPT_INJECTION");
+  });
+  it("detects text in groups or only in examples", () => {
+    expect(hasQuestionText([withText])).toBe(true);
+    expect(hasQuestionText([stripText(withText)])).toBe(false);
+    expect(hasQuestionText([{ ...stripText(noText), examples: [{ ref: "r", question_masked: "x" }] }])).toBe(true);
   });
   it("orders the summary by type priority and keeps unknown types last", () => {
     const rows = summaryRows({ low_evidence: 3, mystery: 1, injection_blocked: 5 });
@@ -105,6 +118,25 @@ describe("ReviewView", () => {
     expect(screen.getByText(/Injeção bloqueada · Billing · blocked · INPUT_PROMPT_INJECTION/)).toBeTruthy();
     expect(screen.getByText(/o log não tem o texto da pergunta/)).toBeTruthy();
     expect(screen.getByText("How do I reset my router? contact [EMAIL]")).toBeTruthy();
+  });
+
+  it("treats absent text keys like null: signature, no warning, examples by ref", async () => {
+    respond(200, noTextQueue);
+    render(<ReviewView />);
+    await screen.findByRole("list", { name: "Grupos de falha" });
+    expect(screen.getByText(/Injeção bloqueada · Billing · blocked · INPUT_PROMPT_INJECTION/)).toBeTruthy();
+    expect(screen.getByText(/Voto negativo · Technical Support · answered/)).toBeTruthy();
+    expect(screen.queryByText(/não garantidamente anonimizado/)).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /Exemplos \(1\)/ })[0]);
+    expect(screen.getByText(/Sem texto da pergunta/)).toBeTruthy();
+    expect(groupTitle(stripText(withText))).toBe(groupSignature(withText));
+  });
+
+  it("warns that the text is not guaranteed anonymized when it comes", async () => {
+    respond(200, queue);
+    render(<ReviewView />);
+    await screen.findByRole("list", { name: "Grupos de falha" });
+    expect(screen.getByRole("note").textContent).toMatch(/não garantidamente anonimizado/);
   });
 
   it("expands and collapses the examples", async () => {
