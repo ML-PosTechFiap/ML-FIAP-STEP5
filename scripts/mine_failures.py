@@ -20,6 +20,7 @@ from src.rag.failure_mining import (  # noqa: E402
     build_queue,
     dumps,
     read_files,
+    write_private,
 )
 
 DEFAULT_LOG = ROOT / "artifacts" / "monitoring" / "interactions.jsonl"
@@ -33,11 +34,14 @@ def main(argv=None) -> int:
     parser.add_argument("--latency-budget-ms", type=float, default=None)
     args = parser.parse_args(argv)
 
-    rows, skipped = read_files(args.log)
+    readable = [path for path in args.log if path.is_file()]
+    if not readable:
+        print(f"Nenhum log encontrado em {[str(p) for p in args.log]}: nada foi escrito.", file=sys.stderr)
+        return 2
+    rows, skipped = read_files(readable)
     queue = build_queue(rows, skipped, Thresholds(latency_ms=args.latency_budget_ms))
     for path, data in ((args.out_queue, queue), (args.out_candidates, build_candidates(queue))):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(dumps(data), encoding="utf-8")
+        write_private(path, dumps(data))
     s = queue["summary"]
     print(
         f"{s['interactions']} interações, {s['flagged']} falhas em {s['groups']} grupos, "

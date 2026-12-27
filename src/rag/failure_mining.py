@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import os
 import re
 import unicodedata
 from collections import Counter
@@ -24,6 +26,7 @@ from pathlib import Path
 from src.config import EVIDENCE_THRESHOLD
 from src.guardrails.pii import mask_pii
 
+logger = logging.getLogger("support_copilot.failure_mining")
 ROOT = Path(__file__).resolve().parent.parent.parent
 LATENCY_BUDGET_FILE = ROOT / "data" / "eval" / "latency_budget.json"
 
@@ -79,18 +82,20 @@ def _num(value) -> float | None:
 def read_log(lines: Iterable[str]) -> tuple[list[dict], int]:
     """JSON objects of the lines; blank lines are ignored, corrupt or non-object lines are skipped and counted."""
     rows, skipped = [], 0
-    for line in lines:
+    for number, line in enumerate(lines, 1):
         if not line.strip():
             continue
         try:
             raw = json.loads(line)
-        except (json.JSONDecodeError, RecursionError):
+        except (json.JSONDecodeError, RecursionError) as error:
             skipped += 1
+            logger.warning("failure mining: line %d skipped, invalid JSON (%s)", number, type(error).__name__)
             continue
         if isinstance(raw, dict):
             rows.append(raw)
         else:
             skipped += 1
+            logger.warning("failure mining: line %d skipped, not a JSON object", number)
     return rows, skipped
 
 
@@ -108,8 +113,16 @@ def read_files(paths: Iterable[Path]) -> tuple[list[dict], int]:
     return rows, skipped
 
 
+# Brazilian identifiers the shared masker does not know. Kept here so the guardrail masker stays untouched.
+_CEP = re.compile(r"(?<!\d)\d{5}-\d{3}(?!\d)")
+_RG = re.compile(r"(?<![\w.])\d{1,2}\.\d{3}\.\d{3}-?[\dXx](?![\w])")
+_PLATE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}(?![A-Za-z0-9])")
+
+
 def mask_question(question: str) -> str:
     masked = mask_pii(question, mask_ip="all").text
+    masked = _RG.sub("[RG]", _CEP.sub("[CEP]", masked))
+    masked = _PLATE.sub("[PLACA]", masked)
     masked = " ".join(masked.split())
     return masked[:MAX_QUESTION_CHARS]
 
@@ -246,7 +259,8 @@ def build_queue(rows: list[dict], skipped_lines: int = 0, thresholds: Thresholds
         for members in _cluster([i for i in items if i.ftype == ftype], thresholds.similarity):
             members.sort(key=lambda i: (i.ts, i.ref))
             seed = members[0]
-            key = seed.qhash or sha(f"{ftype}|{seed.category}|{seed.status}|{seed.reason}")
+            signature = f"{seed.qhash or ''}|{seed.category}|{seed.status}|{seed.reason}"
+            key = sha(f"{ftype}|{signature}")  # the type is part of the id: one question can fail in two ways
             groups.append(
                 {
                     "group_id": key[:12],
@@ -321,6 +335,15 @@ def build_candidates(queue: Mapping) -> list[dict]:
             }
         )
     return out
+
+
+def write_private(path: Path, text: str) -> None:
+    """Writes with mode 0600 (owner only): the files hold masked questions."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.chmod(path, 0o600)
 
 
 def dumps(data) -> str:

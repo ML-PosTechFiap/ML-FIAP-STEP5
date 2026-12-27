@@ -28,7 +28,7 @@ Impacto do grupo = `count × peso`. Ordem: impacto desc, tipo, count desc, `grou
 
 ## Anonimização
 
-- A pergunta passa pelo `mask_pii` dos guardrails (sem alterá-lo, `mask_ip="all"`), é limitada a 200 caracteres, e o hash é o SHA-256 do texto **já mascarado**.
+- A pergunta passa pelo `mask_pii` dos guardrails (sem alterá-lo, `mask_ip="all"`) e por máscaras locais de CEP, RG e placa (`[CEP]`, `[RG]`, `[PLACA]`), é limitada a 200 caracteres, e o hash é o SHA-256 do texto **já mascarado**.
 - `request_id` nunca sai: só `ref` = SHA-256 truncado.
 - O motivo do voto só sai se estiver na lista fixa do `/feedback`.
 - O log padrão **não tem texto de pergunta** (por desenho, ver [observabilidade](observabilidade.md)). Só um log de revisão opt-in, com a chave `question` (e opcionalmente `groundedness`) nas linhas de chat, gera `question_masked`. Sem ela, os grupos usam a assinatura (tipo, categoria, status, motivo), `question_masked` é `null` e `candidates.json` fica vazio.
@@ -43,12 +43,15 @@ Formato do `e2e_scenarios.json` (`id`, `category`, `question`), com `category: "
 
 ## Contrato `GET /review/failures`
 
-Somente leitura. Mesmo controle de `/metrics`: `Authorization: Bearer <METRICS_TOKEN>`; 401 token inválido/ausente; 503 sem token configurado (exceto `APP_ENV=development`); 405 para outros métodos. Serve o arquivo pré-calculado `reports/failure_queue.json` (ou `FAILURE_QUEUE_PATH`), filtrado por lista de chaves permitidas; nunca lê o log. Sem arquivo: `available: false`.
+Somente leitura. Mesmo controle de `/metrics`: `Authorization: Bearer <METRICS_TOKEN>`; 401 token inválido/ausente; 503 sem token configurado (exceto `APP_ENV=development`); 405 para outros métodos. Serve o arquivo pré-calculado `reports/failure_queue.json` (ou `FAILURE_QUEUE_PATH`, que precisa ficar dentro de `reports/` ou de `FAILURE_QUEUE_DIR`; fora disso é ignorado), filtrado por lista de chaves permitidas; nunca lê o log. Sem arquivo: `available: false`.
+
+**Texto:** por padrão a rota NÃO devolve `question_masked` (nem em `examples[]`), só hash, `ref`, tipo, contagem e assinatura (`category`, `status`, `reason`). Com `FAILURE_QUEUE_INCLUDE_TEXT=1` o campo aparece e `text_included` vira `true`. **`question_masked` não é garantidamente anonimizado**: o masker não cobre nomes próprios nem endereços; mascara só e-mail, CPF/CNPJ, cartão, telefone, IP, CEP, RG e placa. A tela deve tratá-lo como dado sensível. Os arquivos gerados são gravados com permissão 0600.
 
 ```json
 {
   "schema_version": 1,
   "available": true,
+  "text_included": false,
   "summary": {
     "lines_skipped": 0, "interactions": 201, "votes_without_chat_line": 1, "flagged": 140, "groups": 9,
     "by_type": {"injection_blocked": 30, "negative_vote": 20, "low_groundedness": 15,
@@ -59,7 +62,7 @@ Somente leitura. Mesmo controle de `/metrics`: `Authorization: Bearer <METRICS_T
       "group_id": "fd947b3d54c7", "type": "injection_blocked", "count": 30, "impact": 150,
       "also_types": [], "category": "Technical Support", "status": "blocked",
       "reason": "INPUT_PROMPT_INJECTION", "vote_reasons": {},
-      "question_masked": "texto mascarado ou null", "question_sha256": "hex64 ou null",
+      "question_masked": "só com FAILURE_QUEUE_INCLUDE_TEXT=1; texto mascarado ou null", "question_sha256": "hex64 ou null",
       "first_ts": "2026-01-01T00:00:01+00:00", "last_ts": "2026-01-01T00:00:20+00:00",
       "examples": [{"ref": "a5fa777a3dc67268", "question_masked": "... ou null", "question_sha256": "... ou null"}]
     }
@@ -67,10 +70,10 @@ Somente leitura. Mesmo controle de `/metrics`: `Authorization: Bearer <METRICS_T
 }
 ```
 
-`type` ∈ `injection_blocked | negative_vote | low_groundedness | out_of_scope_high_confidence | low_evidence | latency_over_budget`. `examples` tem no máximo 5 itens. Os valores acima são ilustrativos.
+`type` ∈ `injection_blocked | negative_vote | low_groundedness | out_of_scope_high_confidence | low_evidence | latency_over_budget`. `examples` tem no máximo 5 itens. `group_id` = SHA-256 de `tipo|assinatura` (único por tipo). Os valores acima são ilustrativos.
 
 ## Limitações
 
-- Nomes próprios e endereços não são cobertos pelo masker (só e-mail, CPF/CNPJ, cartão, telefone, IP); revise antes de compartilhar fora do time.
+- Nomes próprios e endereços não são cobertos pelo masker; revise antes de compartilhar fora do time.
 - `groundedness` e `question` não existem no log padrão; sem eles esses sinais ficam ausentes.
 - Latência lógica (#50) não equivale a tempo de parede.
