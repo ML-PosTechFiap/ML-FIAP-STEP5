@@ -73,6 +73,10 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM
 CHUNK_SIZE = int(os.getenv("RAG_CHUNK_SIZE", "800"))
 CHUNK_OVERLAP = int(os.getenv("RAG_CHUNK_OVERLAP", "150"))
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
+# MMR diversification of the retrieved chunks (src/rag/retrieval/mmr.py). Off unless RAG_MMR_LAMBDA is set to a
+# number in [0, 1] (1 = relevance only, lower = more diversity); RAG_MMR_FETCH_K candidates are re-selected into TOP_K.
+MMR_LAMBDA: float | None = float(os.environ["RAG_MMR_LAMBDA"]) if os.getenv("RAG_MMR_LAMBDA", "").strip() else None
+MMR_FETCH_K = int(os.getenv("RAG_MMR_FETCH_K", "12"))
 # Evidence score below which the question is out of the manual's scope (no LLM call). The score is that of the best
 # sentence among the retrieved excerpts: its cosine to the question plus 0.25 × the share of the question's words it
 # contains (src/rag/evidence.py), plus 0.30 if it has an identifier named in the question. It replaced the cosine of
