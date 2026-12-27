@@ -1,21 +1,30 @@
-"""The e2e gate with the REAL embedding model (marker `heavy`: `pytest -m heavy`). It skips, instead of failing,
-when the cached model is not on this machine (the CI has no cache; use scripts/e2e_gate.sh locally)."""
+"""The e2e gate with the REAL embedding model (marker `heavy`: `pytest -m heavy`). It skips only when the cached
+model is missing (the CI has no cache; use scripts/e2e_gate.sh locally); any other error fails the test."""
 
 import pytest
+from huggingface_hub import try_to_load_from_cache
 
+from src.config import EMBEDDING_MODEL
 from src.rag import e2e_eval
 
-pytestmark = pytest.mark.heavy
+pytestmark = [
+    pytest.mark.heavy,
+    pytest.mark.skipif(
+        not isinstance(try_to_load_from_cache(EMBEDDING_MODEL, "config.json"), str),
+        reason=f"embedding model {EMBEDDING_MODEL} is not cached on this machine",
+    ),
+]
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
 
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     out = tmp_path_factory.mktemp("e2e")
-    try:
-        code = e2e_eval.main(["--out", str(out)])
-    except Exception as error:  # no cached model / index: nothing to check here
-        pytest.skip(f"embedding model or index not available offline: {error}")
-    return code, out
+    return e2e_eval.main(["--out", str(out)]), out
 
 
 def test_real_gate_passes_and_writes_report(run):

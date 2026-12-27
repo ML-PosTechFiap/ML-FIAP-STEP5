@@ -5,4 +5,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export HF_HUB_OFFLINE=1
-exec uv run python -m src.rag.e2e_eval "$@"
+exec uv run --frozen python -m src.rag.e2e_eval "$@"
