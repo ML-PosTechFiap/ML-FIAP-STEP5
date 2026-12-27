@@ -24,11 +24,14 @@ with warnings.catch_warnings():
     from langchain_community.vectorstores import FAISS
     from langchain_community.vectorstores.utils import DistanceStrategy
 
+from src.config import MMR_FETCH_K, MMR_LAMBDA
 from src.guardrails.scope import manual_vocabulary
 from src.rag.chunking.splitter import split_documents
 from src.rag.evidence import evidence_score, expand_query, identifiers, stems
 from src.rag.ingestion.loader import load_manuals
+from src.rag.retrieval.fusion import FusedChunk
 from src.rag.retrieval.lexical import Bm25Index, reciprocal_rank_fusion
+from src.rag.retrieval.mmr import mmr_select
 from src.rag.text_units import split_units
 
 
@@ -83,7 +86,15 @@ class ManualIndex:
         fingerprint_value: str = "",
         embeddings: Embeddings | None = None,
         hybrid: bool = True,
+        mmr_lambda: float | None = None,
+        mmr_fetch_k: int = 12,
     ):
+        if mmr_lambda is not None and not 0.0 <= mmr_lambda <= 1.0:
+            raise ValueError("mmr_lambda must be in [0, 1] or None")
+        if mmr_fetch_k <= 0:
+            raise ValueError("mmr_fetch_k must be positive")
+        self.mmr_lambda = mmr_lambda  # None (default): no diversification, behaviour unchanged
+        self.mmr_fetch_k = mmr_fetch_k
         self.store = store
         self.chunk_count = chunk_count
         self.fingerprint = fingerprint_value
@@ -126,20 +137,22 @@ class ManualIndex:
         cache_dir: Path | None = None,
         model_name: str = "",
         hybrid: bool = True,
+        mmr_lambda: float | None = MMR_LAMBDA,
+        mmr_fetch_k: int = MMR_FETCH_K,
     ) -> "ManualIndex":
         key = fingerprint(manuals_dir, model_name, chunk_size, chunk_overlap)
         meta_file = cache_dir / "index.json" if cache_dir else None
         if meta_file and meta_file.exists() and json.loads(meta_file.read_text()).get("fingerprint") == key:
             # Our own file, written below: FAISS keeps the docstore as a pickle, so loading needs this opt-in.
             store = FAISS.load_local(str(cache_dir), embeddings, allow_dangerous_deserialization=True)
-            return cls(store, store.index.ntotal, key, embeddings, hybrid)
+            return cls(store, store.index.ntotal, key, embeddings, hybrid, mmr_lambda, mmr_fetch_k)
         chunks = split_documents(load_manuals(manuals_dir), chunk_size, chunk_overlap)
         store = build_index(chunks, embeddings)
         if cache_dir:
             cache_dir.mkdir(parents=True, exist_ok=True)
             store.save_local(str(cache_dir))
             meta_file.write_text(json.dumps({"fingerprint": key, "chunks": len(chunks), "model": model_name}))
-        return cls(store, len(chunks), key, embeddings, hybrid)
+        return cls(store, len(chunks), key, embeddings, hybrid, mmr_lambda, mmr_fetch_k)
 
     def search(self, query: str, k: int) -> list[Hit]:
         if self.embeddings is None:
@@ -153,9 +166,12 @@ class ManualIndex:
             position = int(document.metadata["chunk_id"])
             cosine[position], documents[position] = float(score), document
         order = list(np.argsort(-cosine, kind="stable"))
+        fused = None
         if self.hybrid:
             fused = reciprocal_rank_fusion([cosine, self._bm25.scores(query)])
             order = sorted(order, key=lambda position: (-fused[position], -cosine[position]))
+        if self.mmr_lambda is not None:
+            order = self._diversify(order, fused if self.hybrid else cosine, k)
         question_stems, question_ids = frozenset(stems(query)), identifiers(query)
         hits = []
         for position in order[:k]:
@@ -170,3 +186,18 @@ class ManualIndex:
             )
             hits.append(Hit(documents[position], float(cosine[position]), best))
         return hits
+
+    def _diversify(self, order: list[int], relevance: np.ndarray, k: int) -> list[int]:
+        """MMR over the first mmr_fetch_k (at least k) candidates; the best chunk stays first."""
+        pool = order[: max(self.mmr_fetch_k, k)]
+        # chunk_id carries the original rank, so exact score ties keep the order of the plain retrieval.
+        chunks = [
+            FusedChunk(
+                doc_id="manual",
+                chunk_id=f"{rank:06d}",
+                text=self._chunk_texts[position],
+                rrf_score=max(float(relevance[position]), 0.0),
+            )
+            for rank, position in enumerate(pool)
+        ]
+        return [pool[int(c.chunk_id)] for c in mmr_select(chunks, top_k=k, lambda_=self.mmr_lambda)]
