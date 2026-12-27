@@ -43,6 +43,9 @@ jobs:
           scripts/export_requirements.sh
           git diff --exit-code requirements.txt
 
+      - name: Gate de artefatos (cards e orçamento de latência, offline)
+        run: scripts/artifact_gate.sh
+
       - name: Pytest
         env:
           MLFLOW_DISABLE_AGENT_HINT: "1"
