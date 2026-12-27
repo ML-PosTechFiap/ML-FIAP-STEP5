@@ -27,7 +27,5 @@ class GuardrailResult:
         return cls(blocked=False, flags=flags or [])
 
     @classmethod
-    def block(
-        cls, reason: Reason, message: str, *, injection_categories: tuple[str, ...] = ()
-    ) -> "GuardrailResult":
+    def block(cls, reason: Reason, message: str, *, injection_categories: tuple[str, ...] = ()) -> "GuardrailResult":
         return cls(blocked=True, reason=reason, message=message, injection_categories=injection_categories)
