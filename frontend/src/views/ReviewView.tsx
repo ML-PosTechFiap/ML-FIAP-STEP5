@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Badge, Card, SectionHeader, PageHeader } from "../components/ui";
 import { api, errorMessage, type ErrorBody, type FailureGroup, type FailureQueue } from "../lib/api";
 import { REASON_LABEL } from "../lib/labels";
-import { VOTE_REASON_TEXT, exampleTitle, groupTitle, showTextWarning, summaryRows, typeLabel, typeTone, withGroupDefaults } from "../lib/review";
+import { VOTE_REASON_TEXT, exampleTitle, groupTitle, noTextReason, showTextWarning, summaryRows, typeLabel, typeTone, withGroupDefaults } from "../lib/review";
 
 type Load =
   | { state: "loading" }
@@ -18,7 +18,22 @@ const dateText = (iso: string | null) => {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 };
 
-function TokenForm({ invalid, onSubmit }: { invalid: boolean; onSubmit: (token: string) => void }) {
+function RetryButton({ attempt, onRetry }: { attempt: number; onRetry: () => void }) {
+  return (
+    <div className="mt-3 flex items-center gap-3">
+      <button
+        type="button"
+        onClick={onRetry}
+        className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        Tentar de novo
+      </button>
+      <span className="text-xs text-ink-3" aria-live="polite">Tentativa {attempt}</span>
+    </div>
+  );
+}
+
+function TokenForm({ invalid, attempt, onSubmit, onRetry }: { invalid: boolean; attempt: number; onSubmit: (token: string) => void; onRetry: () => void }) {
   const [value, setValue] = useState("");
   const id = useId();
   const submit = (event: FormEvent) => {
@@ -50,6 +65,7 @@ function TokenForm({ invalid, onSubmit }: { invalid: boolean; onSubmit: (token: 
           Entrar
         </button>
       </form>
+      <RetryButton attempt={attempt} onRetry={onRetry} />
     </div>
   );
 }
@@ -93,7 +109,7 @@ function Summary({ queue }: { queue: FailureQueue }) {
   );
 }
 
-function GroupItem({ group }: { group: FailureGroup }) {
+function GroupItem({ group, textIncluded }: { group: FailureGroup; textIncluded?: boolean }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const hasQuestion = Boolean(group.question_masked);
@@ -108,7 +124,7 @@ function GroupItem({ group }: { group: FailureGroup }) {
       </div>
       <p className={`mt-2 text-sm ${hasQuestion ? "" : "text-ink-2 italic"}`}>
         {groupTitle(group)}
-        {!hasQuestion && <span className="not-italic text-ink-3"> (assinatura do grupo: o log não tem o texto da pergunta)</span>}
+        {!hasQuestion && <span className="not-italic text-ink-3"> (assinatura do grupo: {noTextReason(textIncluded)})</span>}
       </p>
       <dl className="mt-3 grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -153,7 +169,7 @@ function GroupItem({ group }: { group: FailureGroup }) {
           <ul aria-label={`Exemplos do grupo ${group.group_id}`} className="mt-2 space-y-2">
             {group.examples.map((example) => (
               <li key={example.ref} className="rounded-lg border border-line bg-canvas p-3 text-sm">
-                <div>{exampleTitle(example)}</div>
+                <div>{exampleTitle(example, textIncluded)}</div>
                 <div className="mt-1 font-mono text-xs text-ink-3">ref {example.ref}</div>
               </li>
             ))}
@@ -184,7 +200,7 @@ function Ready({ queue }: { queue: FailureQueue }) {
           </h2>
           <ul aria-label="Grupos de falha" className="space-y-3">
             {groups.map((group) => (
-              <GroupItem key={group.group_id} group={group} />
+              <GroupItem key={group.group_id} group={group} textIncluded={queue.text_included} />
             ))}
           </ul>
         </section>
@@ -197,6 +213,9 @@ export function ReviewView() {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   // The token only lives in this component's memory: never in storage, URL or logs.
   const [token, setToken] = useState<string | undefined>(undefined);
+  // Bumped by "Tentar de novo": resending the same token still triggers a new fetch.
+  const [attempt, setAttempt] = useState(1);
+  const retry = () => setAttempt((value) => value + 1);
 
   useEffect(() => {
     let active = true;
@@ -219,7 +238,7 @@ export function ReviewView() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, attempt]);
 
   return (
     <>
@@ -232,7 +251,7 @@ export function ReviewView() {
           <ListChecks className="size-4 animate-pulse" aria-hidden /> Carregando a fila de revisão…
         </p>
       )}
-      {load.state === "auth" && <TokenForm invalid={load.invalid} onSubmit={setToken} />}
+      {load.state === "auth" && <TokenForm invalid={load.invalid} attempt={attempt} onSubmit={setToken} onRetry={retry} />}
       {load.state === "error" && (
         <div role="alert" className="rounded-xl border border-line bg-surface p-5 shadow-card">
           <div className="flex items-center gap-2 font-medium">
@@ -240,13 +259,14 @@ export function ReviewView() {
             {load.unavailable ? "Revisão indisponível (503)" : "Não foi possível carregar a fila"}
           </div>
           <p className="mt-1 text-sm text-ink-2">{load.message}</p>
+          <RetryButton attempt={attempt} onRetry={retry} />
         </div>
       )}
       {load.state === "ready" && !load.data.available && (
         <div role="status" className="rounded-xl border border-line bg-surface p-5 shadow-card">
           <div className="font-medium">Ainda não há fila de revisão</div>
           <p className="mt-1 text-sm text-ink-2">
-            O arquivo <code className="font-mono text-xs">reports/failure_queue.json</code> não existe. Gere-o com{" "}
+            O arquivo <code className="font-mono text-xs">reports/failure_queue.json</code> não existe (ou <code className="font-mono text-xs">FAILURE_QUEUE_PATH</code> / <code className="font-mono text-xs">FAILURE_QUEUE_DIR</code> aponta para outro lugar). Gere-o com{" "}
             <code className="font-mono text-xs">uv run python scripts/mine_failures.py --log artifacts/monitoring/interactions.jsonl</code>.
           </p>
         </div>

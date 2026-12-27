@@ -43,7 +43,13 @@ export function groupSignature(group: Pick<FailureGroup, "type" | "category" | "
 /** The question text, or the signature when the log had none. */
 export const groupTitle = (group: FailureGroup) => group.question_masked || groupSignature(group);
 
-export const exampleTitle = (example: { question_masked?: string | null }) => example.question_masked || "Sem texto da pergunta (só a referência)";
+/** Why there is no question text: the API hides it (text_included false), or the log never had it. */
+export const HIDDEN_BY_API = "texto oculto pela API (FAILURE_QUEUE_INCLUDE_TEXT=1 para exibir)";
+export const NOT_IN_LOG = "o log não tem o texto da pergunta";
+export const noTextReason = (textIncluded?: boolean) => (textIncluded === false ? HIDDEN_BY_API : NOT_IN_LOG);
+
+export const exampleTitle = (example: { question_masked?: string | null }, textIncluded?: boolean) =>
+  example.question_masked || (textIncluded === false ? `Sem texto: ${HIDDEN_BY_API}. Só a referência.` : "Sem texto da pergunta (só a referência)");
 
 /** Defensive read: a group with missing optional lists never blanks the screen. */
 export function withGroupDefaults(group: FailureGroup): FailureGroup {

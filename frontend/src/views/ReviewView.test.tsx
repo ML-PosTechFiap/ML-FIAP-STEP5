@@ -134,8 +134,10 @@ describe("ReviewView", () => {
     expect(screen.getByText(/Injeção bloqueada · Billing · blocked · INPUT_PROMPT_INJECTION/)).toBeTruthy();
     expect(screen.getByText(/Voto negativo · Technical Support · answered/)).toBeTruthy();
     expect(screen.queryByText(/não garantidamente anonimizado/)).toBeNull();
+    expect(screen.getAllByText(/texto oculto pela API \(FAILURE_QUEUE_INCLUDE_TEXT=1 para exibir\)/).length).toBe(2);
+    expect(screen.queryByText(/o log não tem o texto da pergunta/)).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /Exemplos \(1\)/ })[0]);
-    expect(screen.getByText(/Sem texto da pergunta/)).toBeTruthy();
+    expect(screen.getByText(/Sem texto: texto oculto pela API/)).toBeTruthy();
     expect(groupTitle(stripText(withText))).toBe(groupSignature(withText));
   });
 
@@ -175,6 +177,50 @@ describe("ReviewView", () => {
     expect(await screen.findByText("Ainda não há fila de revisão")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toMatch(/failure_queue\.json/);
     expect(screen.queryByRole("list", { name: "Grupos de falha" })).toBeNull();
+  });
+
+  it("uses the log phrase only when text_included is true and the field is null", async () => {
+    respond(200, queue);
+    render(<ReviewView />);
+    await screen.findByRole("list", { name: "Grupos de falha" });
+    expect(screen.getByText(/o log não tem o texto da pergunta/)).toBeTruthy();
+    expect(screen.queryByText(/texto oculto pela API/)).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /Exemplos \(1\)/ })[0]);
+    expect(screen.getByText(/Sem texto da pergunta/)).toBeTruthy();
+  });
+
+  it("retries on 401 with the same token, on 503 and on network error, counting attempts", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 503 }))
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(queue), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ReviewView />);
+    await screen.findByText(/Revisão indisponível \(503\)/);
+    expect(screen.getByText("Tentativa 1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await screen.findByText(/Não foi possível falar com a API/);
+    expect(screen.getByText("Tentativa 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await screen.findByLabelText("Token");
+    fireEvent.change(screen.getByLabelText("Token"), { target: { value: "same" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    await screen.findByText(/Token recusado/);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await screen.findByRole("list", { name: "Grupos de falha" });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(fetchMock).toHaveBeenLastCalledWith("/review/failures", { headers: { Authorization: "Bearer same" } });
+  });
+
+  it("names FAILURE_QUEUE_PATH/DIR in the empty state", async () => {
+    respond(200, unavailable);
+    render(<ReviewView />);
+    await screen.findByText("Ainda não há fila de revisão");
+    expect(screen.getByRole("status").textContent).toMatch(/FAILURE_QUEUE_PATH.*FAILURE_QUEUE_DIR/);
   });
 
   it("asks for the token on 401, sends it as a bearer header and loads the queue", async () => {
