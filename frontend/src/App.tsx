@@ -6,6 +6,7 @@ import { d, gsap, useGSAP } from "./lib/motion";
 import { CopilotView } from "./views/CopilotView";
 import { DriftView } from "./views/DriftView";
 import { QualityView } from "./views/QualityView";
+import { ReviewView } from "./views/ReviewView";
 import { ProjectView } from "./views/ProjectView";
 import { TriageView } from "./views/TriageView";
 
@@ -66,6 +67,11 @@ export default function App() {
           {tab === "quality" && (
             <Page>
               <QualityView />
+            </Page>
+          )}
+          {tab === "review" && (
+            <Page>
+              <ReviewView />
             </Page>
           )}
           {tab === "project" && (
