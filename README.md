@@ -281,13 +281,13 @@ Os números desta seção vêm destes comandos, rodados no repositório (offline
 | `... --diagnostics` | perguntas erradas, recusas indevidas, varredura do limiar e tokens por trecho |
 | `... --bootstrap` | bootstrap pareado de cada chunking contra 800/150 |
 | `... --compare-retrieval` | bootstrap pareado: híbrido menos denso, em 800/150 |
-| `python -m src.rag.mmr_eval --lambdas 1.0,0.7,0.5` | MMR antes × depois (hit@K, MRR, redundância), offline. O MMR vem **desligado**; só ligue com `RAG_MMR_LAMBDA` (ex.: 0,7) depois de reavaliar com o modelo de produção: os números atuais são em amostra, com embeddings de teste. Detalhes em [docs/mmr-retrieval.md](docs/mmr-retrieval.md) |
 | `... --answers` | `answer_hit` do respondedor offline, pelo mesmo serviço do `/chat` |
 | `... --followup [--rewriter none\|oracle\|followup] [--splits dev,holdout,holdout_v2] [--details]` | perguntas de seguimento com `history` (`data/eval/followup.json`, 105 casos: dev 57, holdout 26, holdout_v2 22; os holdouts não servem para calibrar); contrato em `docs/followup-contract.md` |
 | `... --routing` | roteamento do `/chat` e varredura de regras alternativas |
 | `... --hard-cases [--details]` | outro produto, aparelhos clientes, perguntas curtas e chamados de outras equipes, antes e depois, pelo serviço completo |
 | `... --questions arquivo.json [--details]` | as mesmas métricas sobre um arquivo de perguntas externo |
 | `python -m src.rag.quality_report [--holdout arquivo.json] [--out pasta]` | relatório de qualidade offline e determinístico: `artifacts/quality/report.json` e `report.md` (KPIs com N e IC 95%, follow-up por split, casos difíceis, varredura do limiar, falhas com id, categoria e motivo, semente e sha256 dos arquivos). O schema está em `tests/fixtures/quality_report.sample.json` |
+| `python -m src.rag.mmr_eval --lambdas 1.0,0.7,0.5` | MMR antes × depois (hit@K, MRR, redundância), offline. O MMR vem **desligado**; só ligue com `RAG_MMR_LAMBDA` (ex.: 0.7) depois de reavaliar com o modelo de produção: os números atuais são em amostra, com embeddings de teste. Detalhes em [docs/mmr-retrieval.md](docs/mmr-retrieval.md) |
 
 O conjunto tem **65 perguntas** com a página esperada (de 3 a 5 por página, com paráfrases, termos do usuário, perguntas curtas e códigos de erro ou LED), **20 perguntas fora do escopo** sem relação com o manual e **8 perguntas sobre roteadores que o manual não responde** ("near-domain"). Cada pergunta do manual tem também **termos esperados** curtos (`EXPECTED_TERMS`, em `src/rag/evaluation.py`), como `["10 seconds"]` ou `["E102"]`. Cada pergunta vale 0,015 nas métricas de 65 perguntas.
 
