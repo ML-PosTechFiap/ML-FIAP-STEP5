@@ -38,3 +38,5 @@ Este documento consolida a arquitetura, os guardrails, o pipeline de dados, a av
 - Drift e amostragem agrupada: [`tests/test_drift_sampling.py`](../tests/test_drift_sampling.py), [`tests/test_drift_experiment_dedup.py`](../tests/test_drift_experiment_dedup.py)
 - Observabilidade e `/metrics`: [`docs/observabilidade.md`](observabilidade.md)
 - Consistência de links da documentação: [`tests/test_docs_links.py`](../tests/test_docs_links.py)
+- Model card e data card (gerados de artefatos versionados; `--check` no CI): [`docs/model-card.md`](model-card.md), [`docs/data-card.md`](data-card.md), via `scripts/generate_model_card.py`
+- Orçamento de latência por etapa do `/chat` (relógio falso, sem tempo real): [`src/rag/latency_budget.py`](../src/rag/latency_budget.py) e `data/eval/latency_budget.json`

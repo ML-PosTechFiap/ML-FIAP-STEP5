@@ -1,0 +1,14 @@
+{
+ "meta": {
+  "description": "Orçamento de latência por etapa do /chat em milissegundos LÓGICOS (relógio falso determinístico, ver src/rag/latency_budget.py). Não é tempo de parede.",
+  "headroom": "cerca de 1,5x a medição de referência; rerank/MMR está dentro de retrieval",
+  "reference_requests": 93
+ },
+ "stages_ms": {
+  "input_guard": {"p50": 0.2, "p95": 0.2},
+  "triage": {"p50": 6.2, "p95": 6.2},
+  "retrieval": {"p50": 9.2, "p95": 9.2},
+  "generation": {"p50": 26, "p95": 27},
+  "output_guard": {"p50": 0.2, "p95": 0.2}
+ }
+}
