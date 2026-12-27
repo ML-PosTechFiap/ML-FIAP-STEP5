@@ -228,6 +228,55 @@ export interface ClassifierResponse {
   previous: ClassifierReport | null;
 }
 
+export type FailureType =
+  | "injection_blocked"
+  | "negative_vote"
+  | "low_groundedness"
+  | "out_of_scope_high_confidence"
+  | "low_evidence"
+  | "latency_over_budget";
+
+export interface FailureExample {
+  ref: string;
+  question_masked: string | null;
+  question_sha256: string | null;
+}
+
+export interface FailureGroup {
+  group_id: string;
+  type: FailureType;
+  count: number;
+  impact: number;
+  also_types: FailureType[];
+  category: string | null;
+  status: string | null;
+  reason: string | null;
+  vote_reasons: Record<string, number>;
+  /** Null when the log has no question text (the default log never has it): the group signature stands in. */
+  question_masked: string | null;
+  question_sha256: string | null;
+  first_ts: string | null;
+  last_ts: string | null;
+  examples: FailureExample[];
+}
+
+export interface FailureSummary {
+  lines_skipped: number;
+  interactions: number;
+  votes_without_chat_line: number;
+  flagged: number;
+  groups: number;
+  by_type: Partial<Record<FailureType, number>>;
+}
+
+/** GET /review/failures. Without the precomputed file the API answers `available: false`, with no summary. */
+export interface FailureQueue {
+  schema_version: number;
+  available: boolean;
+  summary: FailureSummary | null;
+  groups: FailureGroup[];
+}
+
 export interface ApiResult<T> {
   code: number;
   body: T | ErrorBody;
@@ -288,6 +337,9 @@ export const api = {
   drift: () => request<DriftSummary>("/demo/drift/summary"),
   quality: () => request<QualityResponse>("/demo/quality"),
   classifier: () => request<ClassifierResponse>("/demo/classifier"),
+  /** Same bearer token as /metrics. Without a token no header is sent (the API allows that only in development). */
+  reviewFailures: (token?: string) =>
+    request<FailureQueue>("/review/failures", token ? { headers: { Authorization: `Bearer ${token}` } } : undefined),
 };
 
 /** Human message of an error body ("Value error, " prefix of Pydantic removed). */
