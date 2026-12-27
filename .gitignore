@@ -43,3 +43,6 @@ models/vectorstore/*
 
 # Durable local anonymous feedback index
 /data/feedback.sqlite3*
+reports/*
+!reports/.gitkeep
+data/eval/candidates.json

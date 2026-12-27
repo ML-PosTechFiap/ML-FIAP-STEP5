@@ -40,3 +40,7 @@ Este documento consolida a arquitetura, os guardrails, o pipeline de dados, a av
 - Consistência de links da documentação: [`tests/test_docs_links.py`](../tests/test_docs_links.py)
 - Model card e data card (gerados de artefatos versionados; `--check` no CI): [`docs/model-card.md`](model-card.md), [`docs/data-card.md`](data-card.md), via `scripts/generate_model_card.py`
 - Orçamento de latência por etapa do `/chat` (relógio falso, sem tempo real): [`src/rag/latency_budget.py`](../src/rag/latency_budget.py) e `data/eval/latency_budget.json`
+
+## Revisão de falhas
+
+Fila anônima de falhas (votos 👎, injeção, evidência baixa, latência) e candidatos a cenário: [`docs/revisao-de-falhas.md`](revisao-de-falhas.md).
