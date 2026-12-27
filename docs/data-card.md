@@ -1,6 +1,7 @@
 # Data card: chamados de suporte e manual
 
 > Gerado por `scripts/generate_model_card.py` a partir de artefatos versionados. Não edite à mão.
+> **Proveniência:** números do relatório da execução real de 2026-12-24T06:20:48+00:00 (README, seção "Avaliação honesta"), versionados como snapshot em `tests/fixtures`; não regenerados por este PR. Relatório de qualidade do RAG: `is_sample=true`, `generated_at=2026-12-23T12:00:00+00:00`.
 
 ## Dados
 

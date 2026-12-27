@@ -116,3 +116,25 @@ def test_ci_runs_the_artifact_gate_and_links_exist() -> None:
     for doc in ("docs/entrega-pos.md", "README.md"):
         text = (ROOT / doc).read_text(encoding="utf-8")
         assert "model-card.md" in text and "data-card.md" in text
+
+
+def test_provenance_is_in_both_cards_and_matches_the_artifacts() -> None:
+    for text in render_all(ARTIFACTS).values():
+        assert "execução real de " + ARTIFACTS.classifier["generated_at"] in text
+        assert "não regenerados por este PR" in text
+        assert f"is_sample={str(ARTIFACTS.quality['is_sample']).lower()}" in text
+        assert ARTIFACTS.quality["generated_at"] in text
+        assert "amostras" not in text and "regenere os cards" not in text
+
+
+def test_headline_numbers_agree_with_the_readme() -> None:
+    """The cards and the README ("Avaliação honesta") must not drift apart (README prints 3 decimals)."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    champion = ARTIFACTS.classifier["champion"]["evaluation"]
+    old = ARTIFACTS.classifier["old_split_champion"]["evaluation"]
+    for value in (
+        champion["leak_free"]["f1_macro"]["value"],  # 0,2812
+        champion["external"]["f1_macro"]["value"],  # 0,1633
+        old["old_split"]["f1_macro"]["value"],  # 0,6658
+    ):
+        assert num(value, 3) in readme, num(value, 3)

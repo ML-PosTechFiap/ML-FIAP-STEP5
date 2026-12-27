@@ -1,7 +1,8 @@
 # Model card: triagem de chamados e copiloto RAG
 
 > Gerado por `scripts/generate_model_card.py` a partir de artefatos versionados (`tests/fixtures/classifier_report.sample.json`, `tests/fixtures/quality_report.sample.json`, `data/eval/threshold_calibration.json`). Não edite à mão: `--check` falha no CI se houver divergência.
-> Relatório do classificador gerado em 2026-12-24T06:20:48+00:00 (schema 1.1, seed 42). Os relatórios são **amostras** versionadas: regenere os cards após um treino real.
+> **Proveniência:** números do relatório da execução real de 2026-12-24T06:20:48+00:00 (README, seção "Avaliação honesta"), versionados como snapshot em `tests/fixtures`; não regenerados por este PR. Relatório de qualidade do RAG: `is_sample=true`, `generated_at=2026-12-23T12:00:00+00:00`.
+> Classificador: schema 1.1, seed 42.
 
 ## Uso previsto
 

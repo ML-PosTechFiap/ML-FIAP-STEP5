@@ -3,8 +3,9 @@
 Inputs (all in git): the classifier report (tests/fixtures/classifier_report.sample.json), the end-to-end RAG
 quality report (tests/fixtures/quality_report.sample.json) and the threshold calibration set
 (data/eval/threshold_calibration.json). Every number printed comes from one of them; the date is the one stored in
-the classifier report, never "now", so two runs give identical bytes. Both are SAMPLE reports kept for
-reproducibility: regenerate the cards after replacing them with a real training run.
+the classifier report, never "now", so two runs give identical bytes. The classifier report is the snapshot of the
+real training run described in the README ("Avaliação honesta"); the quality report declares its own is_sample flag,
+which the cards print as is.
 """
 
 from __future__ import annotations
@@ -69,6 +70,18 @@ def _evaluation_rows(evaluation: dict) -> list[str]:
     return rows
 
 
+def provenance(a: Artifacts) -> str:
+    """Where the numbers come from, in one blockquote shared by both cards."""
+    q = a.quality
+    return (
+        f"> **Proveniência:** números do relatório da execução real de {a.classifier['generated_at']} "
+        '(README, seção "Avaliação honesta"), versionados como snapshot em `tests/fixtures`; '
+        "não regenerados por este PR. "
+        f"Relatório de qualidade do RAG: `is_sample={str(q['is_sample']).lower()}`, "
+        f"`generated_at={q['generated_at']}`."
+    )
+
+
 def render_model_card(a: Artifacts) -> str:
     c, q = a.classifier, a.quality
     champion, baseline, old = c["champion"], c["baseline"], c["old_split_champion"]
@@ -89,8 +102,8 @@ def render_model_card(a: Artifacts) -> str:
         "> Gerado por `scripts/generate_model_card.py` a partir de artefatos versionados "
         "(`tests/fixtures/classifier_report.sample.json`, `tests/fixtures/quality_report.sample.json`, "
         "`data/eval/threshold_calibration.json`). Não edite à mão: `--check` falha no CI se houver divergência.",
-        f"> Relatório do classificador gerado em {c['generated_at']} (schema {c['schema_version']}, "
-        f"seed {c['seed']}). Os relatórios são **amostras** versionadas: regenere os cards após um treino real.",
+        provenance(a),
+        f"> Classificador: schema {c['schema_version']}, seed {c['seed']}.",
         "",
         "## Uso previsto",
         "",
@@ -190,6 +203,7 @@ def render_data_card(a: Artifacts) -> str:
         "# Data card: chamados de suporte e manual",
         "",
         "> Gerado por `scripts/generate_model_card.py` a partir de artefatos versionados. Não edite à mão.",
+        provenance(a),
         "",
         "## Dados",
         "",
