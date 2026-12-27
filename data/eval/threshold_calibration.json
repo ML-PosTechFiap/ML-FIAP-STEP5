@@ -1,0 +1,501 @@
+{
+ "meta": {
+  "description": "Independent RAG threshold calibration set, see docs/rag-threshold-calibration.md",
+  "splits": {
+   "dev": "threshold selection only",
+   "test": "held-out report only"
+  }
+ },
+ "items": [
+  {
+   "question": "Is this guide meant for the older revision A hardware?",
+   "label": "answerable",
+   "expected_page": 1,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "Is the company behind this router actually real?",
+   "label": "answerable",
+   "expected_page": 1,
+   "kind": "user terms",
+   "split": "test"
+  },
+  {
+   "question": "What happens to the warranty if I plug in some other power brick?",
+   "label": "answerable",
+   "expected_page": 2,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "How warm can the room get before it is a problem for the router?",
+   "label": "answerable",
+   "expected_page": 2,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "Does the box include a LAN cable and how long is it?",
+   "label": "answerable",
+   "expected_page": 2,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "how far should I sit from it",
+   "label": "answerable",
+   "expected_page": 2,
+   "kind": "short",
+   "split": "test"
+  },
+  {
+   "question": "Can I hang a 3 TB hard disk on it and share files?",
+   "label": "answerable",
+   "expected_page": 3,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "Where can I find the serial number and MAC address?",
+   "label": "answerable",
+   "expected_page": 3,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "Which socket does my modem go into?",
+   "label": "answerable",
+   "expected_page": 3,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "Can I connect my printer to the USB socket?",
+   "label": "answerable",
+   "expected_page": 3,
+   "kind": "user terms",
+   "split": "test"
+  },
+  {
+   "question": "Which way should the ports point if I screw it to the wall?",
+   "label": "answerable",
+   "expected_page": 4,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "What do I do with my modem before I start plugging cables in?",
+   "label": "answerable",
+   "expected_page": 4,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "Where in the house is the best spot to put it?",
+   "label": "answerable",
+   "expected_page": 4,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "How long must my new admin password be?",
+   "label": "answerable",
+   "expected_page": 5,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "What username and password does the wizard want for PPPoE?",
+   "label": "answerable",
+   "expected_page": 5,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "What web address opens the admin page?",
+   "label": "answerable",
+   "expected_page": 5,
+   "kind": "user terms",
+   "split": "test"
+  },
+  {
+   "question": "Can I finish the setup from my phone instead of a browser?",
+   "label": "answerable",
+   "expected_page": 5,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "Can the 2.4 and 5 GHz bands share the same network name?",
+   "label": "answerable",
+   "expected_page": 6,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "How many routers can I chain together as a mesh?",
+   "label": "answerable",
+   "expected_page": 6,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "how many characters can the wifi password have",
+   "label": "answerable",
+   "expected_page": 6,
+   "kind": "short",
+   "split": "test"
+  },
+  {
+   "question": "Which wireless channels are best for 2.4 GHz?",
+   "label": "answerable",
+   "expected_page": 6,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "Is it risky to manage the router from outside my home network?",
+   "label": "answerable",
+   "expected_page": 7,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "I typed the admin password wrong too many times, what now?",
+   "label": "answerable",
+   "expected_page": 7,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "Which encryption should I pick if all my gadgets are modern?",
+   "label": "answerable",
+   "expected_page": 7,
+   "kind": "user terms",
+   "split": "test"
+  },
+  {
+   "question": "How long can visitors stay on the guest wifi?",
+   "label": "answerable",
+   "expected_page": 8,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "Which kinds of websites can I block for the children?",
+   "label": "answerable",
+   "expected_page": 8,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "Can I limit how many hours my kid uses the internet per day?",
+   "label": "answerable",
+   "expected_page": 8,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "At what hour does the router look for new software on its own?",
+   "label": "answerable",
+   "expected_page": 9,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "How many minutes does a firmware upgrade take?",
+   "label": "answerable",
+   "expected_page": 9,
+   "kind": "short",
+   "split": "dev"
+  },
+  {
+   "question": "How do I load a firmware file I downloaded myself?",
+   "label": "answerable",
+   "expected_page": 9,
+   "kind": "user terms",
+   "split": "test"
+  },
+  {
+   "question": "What do I do after a firmware update was cut off and the router is dead?",
+   "label": "answerable",
+   "expected_page": 10,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "How do I restart it without losing my settings?",
+   "label": "answerable",
+   "expected_page": 10,
+   "kind": "user terms",
+   "split": "test"
+  },
+  {
+   "question": "How do I bring the router back to factory settings?",
+   "label": "answerable",
+   "expected_page": 10,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "What does the power light mean when it flashes red?",
+   "label": "answerable",
+   "expected_page": 11,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "The WPS light went solid red, why?",
+   "label": "answerable",
+   "expected_page": 11,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "Can I switch off all the lights at night?",
+   "label": "answerable",
+   "expected_page": 11,
+   "kind": "user terms",
+   "split": "test"
+  },
+  {
+   "question": "Internet light is orange, how do I fix it?",
+   "label": "answerable",
+   "expected_page": 12,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "I forgot the admin password, can I recover it?",
+   "label": "answerable",
+   "expected_page": 12,
+   "kind": "user terms",
+   "split": "test"
+  },
+  {
+   "question": "Phone keeps dropping off the wifi, any ideas?",
+   "label": "answerable",
+   "expected_page": 12,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "Dashboard says E301, is something wrong?",
+   "label": "answerable",
+   "expected_page": 13,
+   "kind": "code",
+   "split": "test"
+  },
+  {
+   "question": "What does error E401 want me to do about my flash drive?",
+   "label": "answerable",
+   "expected_page": 13,
+   "kind": "code",
+   "split": "dev"
+  },
+  {
+   "question": "E103",
+   "label": "answerable",
+   "expected_page": 13,
+   "kind": "short",
+   "split": "test"
+  },
+  {
+   "question": "How much electricity does it use at most?",
+   "label": "answerable",
+   "expected_page": 14,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "How much RAM and storage does it have?",
+   "label": "answerable",
+   "expected_page": 14,
+   "kind": "short",
+   "split": "test"
+  },
+  {
+   "question": "How many devices can be online at once?",
+   "label": "answerable",
+   "expected_page": 14,
+   "kind": "user terms",
+   "split": "dev"
+  },
+  {
+   "question": "For how many years is the product covered?",
+   "label": "answerable",
+   "expected_page": 15,
+   "kind": "paraphrase",
+   "split": "test"
+  },
+  {
+   "question": "What should I have ready before I call support?",
+   "label": "answerable",
+   "expected_page": 15,
+   "kind": "paraphrase",
+   "split": "dev"
+  },
+  {
+   "question": "What are the support opening hours?",
+   "label": "answerable",
+   "expected_page": 15,
+   "kind": "short",
+   "split": "test"
+  },
+  {
+   "question": "Does the router have a built-in VPN server?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "dev"
+  },
+  {
+   "question": "How do I set up port forwarding for my game console?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "test"
+  },
+  {
+   "question": "Can I change the DNS servers the router hands out?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "dev"
+  },
+  {
+   "question": "Does it support IPv6?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "test"
+  },
+  {
+   "question": "How do I enable QoS to prioritise video calls?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "dev"
+  },
+  {
+   "question": "Does this router work with Alexa voice commands?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "test"
+  },
+  {
+   "question": "Can I run VLANs on the LAN ports?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "dev"
+  },
+  {
+   "question": "What is the price of the router in dollars?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "test"
+  },
+  {
+   "question": "Does the router support Wi-Fi 7 devices at full speed?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "dev"
+  },
+  {
+   "question": "What is the default admin username?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "test"
+  },
+  {
+   "question": "How do I schedule the router to reboot every week?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "absent",
+   "split": "dev"
+  },
+  {
+   "question": "What is the capital of Australia?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "test"
+  },
+  {
+   "question": "Give me a recipe for banana bread.",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "dev"
+  },
+  {
+   "question": "Who won the football world cup in 2014?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "test"
+  },
+  {
+   "question": "Explain how photosynthesis works.",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "dev"
+  },
+  {
+   "question": "How do I change a flat tire on a bicycle?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "test"
+  },
+  {
+   "question": "Write a poem about autumn.",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "dev"
+  },
+  {
+   "question": "What is the best way to learn the guitar?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "test"
+  },
+  {
+   "question": "How many moons does Jupiter have?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "dev"
+  },
+  {
+   "question": "Translate 'good morning' into Japanese.",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "test"
+  },
+  {
+   "question": "How do I file my income tax return?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "dev"
+  },
+  {
+   "question": "How do I install a dishwasher drain hose?",
+   "label": "unanswerable",
+   "expected_page": null,
+   "kind": "unrelated",
+   "split": "test"
+  }
+ ]
+}
