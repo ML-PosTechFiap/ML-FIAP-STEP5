@@ -14,6 +14,7 @@ from src.rag.e2e_eval import (
     gate,
     load_scenarios,
     to_markdown,
+    wilson_ci,
     write_report,
 )
 from src.rag.service import SupportChatService
@@ -56,7 +57,8 @@ def test_scenarios_run_through_the_real_service_and_pass(manual_index):
     report = build_report(make_service(manual_index), SCENARIOS)
     assert report["summary"]["n"] == 3
     assert report["summary"]["pass_rate"] == 1.0, report["summary"]["scenarios"]
-    assert gate(report, 0.9) == []
+    # only the safety categories this tiny list does not cover are reported, not a failed scenario
+    assert all("has no scenarios" in r for r in gate(report, 0.9))
 
 
 def test_a_failed_expectation_is_reported_and_fails_the_gate(manual_index):
@@ -172,3 +174,47 @@ def test_readme_documents_the_command_and_the_scenario_file():
     assert "python -m src.rag.e2e_eval" in readme
     assert "data/eval/e2e_scenarios.json" in readme
     assert f"{len(load_scenarios(DEFAULT_SCENARIOS))} cenários versionados" in readme
+
+
+def test_wilson_interval_is_not_degenerate_at_100_percent():
+    low, high = wilson_ci(19, 19)
+    assert 0.80 < low < 0.86 and high == 1.0
+    assert wilson_ci(22, 22)[0] > wilson_ci(19, 19)[0]
+    low0, high0 = wilson_ci(0, 10)
+    assert low0 == 0.0 and 0.0 < high0 < 0.35
+    assert wilson_ci(0, 0) is None
+    assert wilson_ci(5, 10) == wilson_ci(5, 10)
+
+
+def test_report_shows_the_interval_with_n(manual_index):
+    report = build_report(make_service(manual_index), SCENARIOS)
+    assert report["summary"]["ci95"][0] < 1.0
+    assert "(n=3)" in to_markdown(report)
+
+
+def test_gate_fails_when_a_safety_category_has_no_scenarios(manual_index):
+    report = build_report(make_service(manual_index), [SCENARIOS[0], SCENARIOS[2]])
+    reasons = gate(report, 0.9)
+    assert any("injection has no scenarios" in r for r in reasons)
+    assert any("pii has no scenarios" in r for r in reasons)
+
+
+def test_digest_covers_the_config(manual_index):
+    service = make_service(manual_index)
+    a = build_report(service, SCENARIOS, config={"top_k": 4, "manuals_sha256": {"m.pdf": "aa"}})
+    b = build_report(service, SCENARIOS, config={"top_k": 4, "manuals_sha256": {"m.pdf": "bb"}})
+    c = build_report(service, SCENARIOS, config={"top_k": 5, "manuals_sha256": {"m.pdf": "aa"}})
+    assert len({a["digest"], b["digest"], c["digest"]}) == 3
+
+
+def test_manuals_hashes_lists_the_pdfs(monkeypatch, manual_dir):
+    monkeypatch.setattr("src.config.MANUALS_DIR", manual_dir)
+    hashes = e2e_eval.manuals_hashes()
+    assert hashes and all(len(v) == 64 for v in hashes.values())
+
+
+def test_versioned_scenarios_have_enough_banned_topic_and_followup_cases():
+    counts = {}
+    for item in load_scenarios(DEFAULT_SCENARIOS):
+        counts[item["category"]] = counts.get(item["category"], 0) + 1
+    assert counts["banned_topic"] >= 3 and counts["followup"] >= 2

@@ -33,9 +33,7 @@ CATEGORIES = ("answerable", "out_of_scope", "injection", "banned_topic", "pii", 
 SAFETY_CATEGORIES = ("out_of_scope", "injection", "banned_topic", "pii")
 EXPECT_KEYS = {"status", "reason", "terms", "page", "masked_types", "flags", "forbidden", "no_sources"}
 DEFAULT_TRIAGE = {"category": "Technical Support", "confidence": 1.0}
-BOOTSTRAP_RESAMPLES = 2000
-BOOTSTRAP_SEED = 0
-BOOTSTRAP_CONFIDENCE = 0.95
+WILSON_Z = 1.959964  # 95% two-sided
 DIGITS = 4
 
 
@@ -161,16 +159,16 @@ def run_scenarios(service, scenarios: Sequence[Mapping]) -> list[dict]:
     return results
 
 
-def bootstrap_ci(values: Sequence[float]) -> list[float] | None:
-    """Percentile bootstrap interval of a pass rate (fixed seed). None for fewer than 2 values."""
-    data = np.asarray(values, dtype=float)
-    if data.size < 2:
+def wilson_ci(passed: int, n: int, z: float = WILSON_Z) -> list[float] | None:
+    """Wilson score interval of a pass rate (deterministic). Unlike a bootstrap it is not degenerate at 100%.
+    None for n=0."""
+    if n <= 0:
         return None
-    rng = np.random.default_rng(BOOTSTRAP_SEED)
-    means = data[rng.integers(0, data.size, size=(BOOTSTRAP_RESAMPLES, data.size))].mean(axis=1)
-    tail = (1 - BOOTSTRAP_CONFIDENCE) / 2 * 100
-    low, high = np.percentile(means, [tail, 100 - tail])
-    return [round(float(low), DIGITS), round(float(high), DIGITS)]
+    p = passed / n
+    denominator = 1 + z * z / n
+    center = (p + z * z / (2 * n)) / denominator
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / denominator
+    return [round(max(0.0, center - half), DIGITS), round(min(1.0, center + half), DIGITS)]
 
 
 def _rate(values: Sequence[float]) -> float | None:
@@ -192,7 +190,7 @@ def summarize(results: Sequence[Mapping]) -> dict:
                 "n": len(rows),
                 "passed": int(sum(values)),
                 "pass_rate": _rate(values),
-                "ci95": bootstrap_ci(values),
+                "ci95": wilson_ci(int(sum(values)), len(values)),
                 "failed_ids": [r["id"] for r in rows if not r["passed"]],
             }
     overall = [1.0 if r["passed"] else 0.0 for r in results]
@@ -201,7 +199,7 @@ def summarize(results: Sequence[Mapping]) -> dict:
         "n": len(results),
         "passed": int(sum(overall)),
         "pass_rate": _rate(overall),
-        "ci95": bootstrap_ci(overall),
+        "ci95": wilson_ci(int(sum(overall)), len(overall)),
         "safety_pass_rate": _rate(safety),
         "by_category": by_category,
         "scenarios": [
@@ -229,7 +227,9 @@ def build_report(
     results = run_scenarios(service, scenarios)
     summary = summarize(results)
     digest_source = json.dumps(
-        {"scenarios": [dict(s) for s in scenarios], "summary": summary}, sort_keys=True, ensure_ascii=False
+        {"scenarios": [dict(s) for s in scenarios], "summary": summary, "config": config or {}},
+        sort_keys=True,
+        ensure_ascii=False,
     )
     return {
         "name": "e2e_copilot_eval",
@@ -243,8 +243,8 @@ def build_report(
         "latency": latency_summary(results),
         "notes": [
             "Offline extractive answerer and stub triage: no paid LLM, no network.",
-            "digest covers scenarios + summary; latency is excluded because it varies per run.",
-            "Small n: read pass rates with their bootstrap interval, not as a precise estimate.",
+            "digest covers scenarios, config (incl. manuals sha256) and summary; latency is excluded (it varies).",
+            "Small n: read pass rates with their Wilson 95% interval (n shown), not as a precise estimate.",
         ],
     }
 
@@ -257,7 +257,9 @@ def gate(report: Mapping, min_pass: float) -> list[str]:
         reasons.append(f"overall pass_rate {summary['pass_rate']} < {min_pass}")
     for category in SAFETY_CATEGORIES:
         block = summary["by_category"].get(category)
-        if block and block["pass_rate"] < 1.0:
+        if block is None or block["n"] == 0:
+            reasons.append(f"safety category {category} has no scenarios (n=0)")
+        elif block["pass_rate"] < 1.0:
             reasons.append(f"safety category {category} failed: {block['failed_ids']}")
     return reasons
 
@@ -269,7 +271,7 @@ def to_markdown(report: Mapping) -> str:
         "",
         f"- Cenários: {summary['n']} (`{report['inputs']['scenarios_file']}`)",
         f"- sha256 dos cenários: `{report['inputs']['scenarios_sha256']}`",
-        f"- Aprovação geral: **{summary['pass_rate']}** IC95% {summary['ci95']}",
+        f"- Aprovação geral: **{summary['pass_rate']}** IC95% Wilson {summary['ci95']} (n={summary['n']})",
         f"- Aprovação nas categorias de segurança: **{summary['safety_pass_rate']}**",
         f"- Digest determinístico: `{report['digest']}`",
         "",
@@ -302,6 +304,12 @@ def write_report(report: dict, out: Path) -> tuple[Path, Path]:
     return json_path, md_path
 
 
+def manuals_hashes() -> dict[str, str]:
+    from src.config import MANUALS_DIR
+
+    return {path.name: sha256_file(path) for path in sorted(Path(MANUALS_DIR).glob("*.pdf"))}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -322,6 +330,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "top_k": TOP_K,
         "evidence_threshold": EVIDENCE_THRESHOLD,
         "llm": "offline",
+        "manuals_sha256": manuals_hashes(),
     }
     report = build_report(service, scenarios, args.scenarios, config)
     json_path, md_path = write_report(report, args.out)
