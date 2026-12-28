@@ -46,3 +46,7 @@ models/vectorstore/*
 reports/*
 !reports/.gitkeep
 data/eval/candidates.json
+
+# Human re-labels of the triage queue (masked ticket text; see docs/relabel-retrain.md)
+data/labels/*
+!data/labels/.gitkeep
