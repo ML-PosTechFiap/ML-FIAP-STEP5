@@ -488,7 +488,7 @@ def log_to_mlflow(
             }
         )
         if report["status"] == "evaluated":
-            decision, latency = report["decision"], report["latency_triage"]
+            latency = report["latency_triage"]
             mlflow.log_metrics(
                 {
                     "f1_macro_current": report["current"]["f1_macro"]["value"],
