@@ -395,6 +395,112 @@ def test_failed_alias_without_a_previous_champion_removes_the_new_files(cli, mon
     assert rt.main(_args(tmp_path, labels)) == 1
     assert not (tmp_path / "model" / "triage_model.joblib").exists()
     assert not (tmp_path / "model" / "triage_model.json").exists()
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["model_files_restored"] is False and saved["model_files_action"] == "removed_new_files"
+    assert not list((tmp_path / "model").glob("*.previous.*"))
+
+
+def test_restore_reports_what_was_really_done(tmp_path):
+    model, meta = tmp_path / "m.joblib", tmp_path / "m.json"
+    assert rt.restore_champion_files(model, meta, {model: False, meta: False}) == "nothing_to_restore"
+    model.write_bytes(b"new")
+    assert rt.restore_champion_files(model, meta, {model: False, meta: False}) == "removed_new_files"
+    model.write_bytes(b"new")
+    (tmp_path / "m.previous.joblib").write_bytes(b"old")
+    assert rt.restore_champion_files(model, meta, {model: True, meta: False}) == "restored"
+    assert model.read_bytes() == b"old"
+
+
+def _old_champion(tmp_path):
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "triage_model.joblib").write_bytes(b"old-model")
+    (model_dir / "triage_model.json").write_text('{"registered_version": 0}', encoding="utf-8")
+    return model_dir
+
+
+def test_backups_are_cleaned_after_success_and_only_inside_the_model_dir(cli, monkeypatch):
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    model_dir = _old_champion(tmp_path)
+    (model_dir / "other.previous.joblib").write_bytes(b"keep")  # not ours
+    outside = tmp_path / "triage_model.previous.joblib"
+    outside.write_bytes(b"keep")
+    assert rt.main(_args(tmp_path, labels)) == 0
+    assert not (model_dir / "triage_model.previous.joblib").exists()
+    assert not (model_dir / "triage_model.previous.json").exists()
+    assert (model_dir / "other.previous.joblib").exists() and outside.exists()
+
+
+def test_backups_are_cleaned_after_a_rollback(cli, monkeypatch):
+    from mlflow.tracking import MlflowClient
+
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    model_dir = _old_champion(tmp_path)
+    monkeypatch.setattr(MlflowClient, "set_registered_model_alias", lambda *a, **k: 1 / 0)
+    assert rt.main(_args(tmp_path, labels)) == 1
+    assert (model_dir / "triage_model.joblib").read_bytes() == b"old-model"
+    assert not list(model_dir.glob("*.previous.*"))
+
+
+def test_cleanup_failure_does_not_undo_the_promotion(cli, monkeypatch):
+    from pathlib import Path
+
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    _old_champion(tmp_path)
+
+    def denied(self, missing_ok=False):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "unlink", denied)
+    assert rt.main(_args(tmp_path, labels)) == 0
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is True and "denied" in saved["cleanup_error"]
+
+
+def _broken_dump(monkeypatch):
+    def broken_dump(obj, path, *a, **k):
+        with open(path, "wb") as handle:
+            handle.write(b"half-written")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(rt.joblib, "dump", broken_dump)
+
+
+def test_no_mlflow_success_promotes_and_cleans_backups(cli, monkeypatch):
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    model_dir = _old_champion(tmp_path)
+    assert rt.main(_args(tmp_path, labels, "--no-mlflow")) == 0
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is True and (model_dir / "triage_model.joblib").read_bytes() != b"old-model"
+    assert not list(model_dir.glob("*.previous.*"))
+
+
+def test_no_mlflow_failed_write_rolls_back_the_old_champion(cli, monkeypatch):
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    model_dir = _old_champion(tmp_path)
+    _broken_dump(monkeypatch)
+    assert rt.main(_args(tmp_path, labels, "--no-mlflow")) == 1
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is False and "disk full" in saved["promotion_error"]
+    assert saved["model_files_restored"] is True and saved["model_files_action"] == "restored"
+    assert (model_dir / "triage_model.joblib").read_bytes() == b"old-model"
+    assert json.loads((model_dir / "triage_model.json").read_text(encoding="utf-8")) == {"registered_version": 0}
+    assert not list(model_dir.glob("*.previous.*"))
+
+
+def test_no_mlflow_failed_write_without_champion_removes_new_files(cli, monkeypatch):
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    _broken_dump(monkeypatch)
+    assert rt.main(_args(tmp_path, labels, "--no-mlflow")) == 1
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["model_files_restored"] is False and saved["model_files_action"] == "removed_new_files"
+    assert not list((tmp_path / "model").glob("*"))
 
 
 def test_failed_version_tag_after_the_alias_reports_the_champion_as_moved(cli, monkeypatch):
