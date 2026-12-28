@@ -572,3 +572,35 @@ def test_private_file_is_chmoded_before_writing_and_loose_mode_warns(tmp_path, c
     with caplog.at_level("WARNING"):
         load_labelset(path, LABELS)
     assert "0600" in caplog.text
+
+
+def test_restore_failure_is_reported_and_keeps_the_backups(cli, monkeypatch):
+    """LOW do PR #55: o ramo restore_failed grava o erro, não afirma restauração e exit code 1."""
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    model_dir = _old_champion(tmp_path)
+    _broken_dump(monkeypatch)
+
+    def broken_restore(*args, **kwargs):
+        raise OSError("restore denied")
+
+    monkeypatch.setattr(rt, "restore_champion_files", broken_restore)
+    assert rt.main(_args(tmp_path, labels, "--no-mlflow")) == 1
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is False and "disk full" in saved["promotion_error"]
+    assert saved["model_files_restored"] is False and saved["model_files_action"] == "restore_failed"
+    assert saved["restore_error"] == "OSError: restore denied"
+    assert list(model_dir.glob("*.previous.*"))  # backups kept: the operator can restore by hand
+
+
+def test_promotion_without_a_registered_version_is_not_reported_as_promoted(cli, monkeypatch):
+    """LOW do PR #55: sem ids["version"] não há alias; promoted não vira True nem se limpam os backups."""
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    model_dir = _old_champion(tmp_path)
+    monkeypatch.setattr(rt, "log_to_mlflow", lambda *a, **k: {"run_id": "run-1", "version": None})
+    assert rt.main(_args(tmp_path, labels)) == 0
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved.get("promoted") is not True
+    assert saved["mlflow"] == {"run_id": "run-1", "version": None}
+    assert (model_dir / "triage_model.joblib").read_bytes() == b"old-model"  # on_registered never ran
