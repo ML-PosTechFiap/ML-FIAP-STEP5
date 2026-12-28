@@ -38,3 +38,6 @@ Diferença contra o baseline `hybrid_rrf` (produção hoje: RRF de pesos iguais 
 - O reranker lexical não melhora (IC da diferença cruza zero).
 - **Não é evidência para mudar a produção.** O denso aqui é bag-of-words com hash (dublê de teste), muito mais fraco que o MiniLM de produção; por isso o BM25 domina. O MiniLM não está em cache nesta máquina, então o efeito com ele **não foi medido**. A produção segue com pesos iguais até repetir o comando com o modelo real.
 - Manual de demonstração pequeno (16 chunks) e rótulos por termo/página: Recall@k e hit@k coincidem quando há um chunk relevante.
+- **Circularidade do rótulo**: os chunks relevantes são os que contêm um termo esperado (rótulo lexical), o que favorece o BM25 por construção, além do denso ser bag-of-words. O Recall@4 de 0,946 do BM25 não é prova de qualidade, só de que ele acha as palavras do rótulo.
+- **"Sem vazamento" = sem quase-duplicatas lexicais** (Jaccard ≥ 0,6). Não cobre paráfrase semântica, e DEV e TEST usam o mesmo manual e as mesmas páginas, então não há independência de conteúdo.
+- **Bootstrap por grupo = por pergunta aqui**: no TEST todo grupo tem 1 pergunta (55 grupos em 55). Perguntas da mesma página são correlacionadas, então os ICs podem estar estreitos demais.

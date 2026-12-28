@@ -12,6 +12,8 @@ from src.rag import retrieval_eval as re_
 from src.rag.retrieval_eval import GoldQuestion
 
 ROOT = Path(__file__).resolve().parent.parent
+# Piso fixo e versionado (nDCG@4 do baseline em 2026-12-28 = 0,741): protege mesmo se o JSON for regenerado pior.
+BASELINE_NDCG_FLOOR = 0.70
 REPORT = ROOT / "docs" / "retrieval-eval.json"
 
 
@@ -70,5 +72,4 @@ def test_baseline_does_not_regress_and_matches_the_committed_report(index) -> No
                 committed["systems"][system][metric]["mean"], abs=1e-3
             ), f"{system}.{metric} mudou: rode `python -m src.rag.retrieval_eval --write docs/retrieval-eval.json`"
     # piso: o baseline de produção não pode piorar além do IC do relatório
-    floor = committed["systems"][re_.BASELINE]["ndcg"]["low"]
-    assert fresh["systems"][re_.BASELINE]["ndcg"]["mean"] >= floor
+    assert fresh["systems"][re_.BASELINE]["ndcg"]["mean"] >= BASELINE_NDCG_FLOOR
