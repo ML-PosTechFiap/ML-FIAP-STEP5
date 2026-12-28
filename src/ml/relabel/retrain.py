@@ -470,10 +470,16 @@ def restore_champion_files(model_path: Path, metadata_path: Path, existed: dict)
     return "restored" if restored else "removed_new_files" if removed else "nothing_to_restore"
 
 
-def cleanup_previous_files(model_path: Path, metadata_path: Path) -> None:
-    """Deletes the `*.previous.*` backups of exactly these two files (same directory as the model, nothing else)."""
+def cleanup_previous_files(model_path: Path, metadata_path: Path, report: dict | None = None) -> None:
+    """Deletes the `*.previous.*` backups of exactly these two files (same directory as the model, nothing else).
+
+    Best effort: a failure is recorded in `report["cleanup_error"]` and never changes the promotion outcome."""
     for path in (model_path, metadata_path):
-        path.with_name(f"{path.stem}.previous{path.suffix}").unlink(missing_ok=True)
+        try:
+            path.with_name(f"{path.stem}.previous{path.suffix}").unlink(missing_ok=True)
+        except OSError as exc:
+            if report is not None:
+                report["cleanup_error"] = f"{type(exc).__name__}: {exc}"
 
 
 def log_to_mlflow(
@@ -632,7 +638,7 @@ def _rollback_files(report: dict, existed: dict) -> None:
         action = restore_champion_files(MODEL_PATH, MODEL_METADATA_PATH, existed)
         report["model_files_action"] = action
         report["model_files_restored"] = action == "restored"
-        cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH)
+        cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH, report)
     except Exception as restore_exc:
         report["model_files_restored"] = False
         report["model_files_action"] = "restore_failed"
@@ -686,7 +692,9 @@ def main(argv=None) -> int:
             if not failure.alias_set and existed:  # alias not moved: the API must keep serving the old champion
                 _rollback_files(report, existed)
             elif failure.alias_set:
-                cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH)  # promotion stands; backups are not needed
+                cleanup_previous_files(
+                    MODEL_PATH, MODEL_METADATA_PATH, report
+                )  # promotion stands; backups are not needed
             write_reports(report, args.out_dir)
             print(render_markdown(report))
             print(f"Promoção NÃO concluída: {report['promotion_error']}", file=sys.stderr)
@@ -694,7 +702,7 @@ def main(argv=None) -> int:
         report["mlflow"] = ids
         if promote and ids["version"] is not None:
             report["promoted"] = True  # only after the "champion" alias was written
-            cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH)
+            cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH, report)
     elif promote:
         existed = {path: path.exists() for path in (MODEL_PATH, MODEL_METADATA_PATH)}
         try:
@@ -709,7 +717,7 @@ def main(argv=None) -> int:
             print(f"Promoção NÃO concluída: {report['promotion_error']}", file=sys.stderr)
             return 1
         report["promoted"] = True
-        cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH)
+        cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH, report)
     write_reports(report, args.out_dir)
     print(render_markdown(report))
     print(f"Relatório: {files[0]}" + (f" · MLflow run {ids['run_id']}" if ids["run_id"] else ""))

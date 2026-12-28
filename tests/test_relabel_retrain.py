@@ -444,6 +444,22 @@ def test_backups_are_cleaned_after_a_rollback(cli, monkeypatch):
     assert not list(model_dir.glob("*.previous.*"))
 
 
+def test_cleanup_failure_does_not_undo_the_promotion(cli, monkeypatch):
+    from pathlib import Path
+
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    _old_champion(tmp_path)
+
+    def denied(self, missing_ok=False):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "unlink", denied)
+    assert rt.main(_args(tmp_path, labels)) == 0
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is True and "denied" in saved["cleanup_error"]
+
+
 def _broken_dump(monkeypatch):
     def broken_dump(obj, path, *a, **k):
         with open(path, "wb") as handle:
