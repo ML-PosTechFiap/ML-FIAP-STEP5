@@ -15,7 +15,9 @@ The text of a group comes from `question_masked` of the queue file (only present
 import argparse
 import hashlib
 import json
+import logging
 import os
+import stat
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +28,8 @@ from src.guardrails.pii import mask_pii
 LABELSET_PATH = ROOT / "data" / "labels" / "relabels.jsonl"
 SCHEMA_VERSION = 1
 SOURCES = ("manual", "failure_queue")
+
+logger = logging.getLogger(__name__)
 
 
 class ReviewError(ValueError):
@@ -67,8 +71,8 @@ def _write_private_line(path: Path, line: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        os.fchmod(handle.fileno(), 0o600)  # before any text lands in a file that may have been created looser
         handle.write(line + "\n")
-    os.chmod(path, 0o600)
 
 
 def append_review(
@@ -108,6 +112,9 @@ def load_labelset(path: Path = LABELSET_PATH, valid_labels=None) -> LabelSet:
     """Latest review per id. A missing file is an empty set; bad lines and labels outside `valid_labels` are counted."""
     if not path.exists():
         return LabelSet()
+    if stat.S_IMODE(path.stat().st_mode) & 0o077:
+        logger.warning("%s has permissions %s; the label set holds ticket text and should be 0600", path,
+                       oct(stat.S_IMODE(path.stat().st_mode)))  # fmt: skip
     valid = set(valid_labels) if valid_labels is not None else None
     latest: dict[str, dict] = {}
     skipped = 0

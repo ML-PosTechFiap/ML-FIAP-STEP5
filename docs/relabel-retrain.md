@@ -56,11 +56,11 @@ uv run python -m src.ml.relabel.retrain --simulate-reviews 1500   # DEMO, nunca 
 | `not_simulated` | execução com revisões reais |
 | `reviews_in_train` | pelo menos uma revisão ou correção no treino |
 | `f1_gain_significant` | limite **inferior** do IC 95% do ganho de F1 macro (candidato − atual, bootstrap pareado por grupo: mesmos grupos sorteados para os dois) acima de 0 |
-| `cv_f1_not_lower` | F1 macro da validação cruzada em grupos (só dados de desenvolvimento) do candidato ≥ o do atual |
+| `cv_f1_not_lower` | F1 macro da validação cruzada em grupos, **na base comum**: as previsões fora da dobra dos dois modelos, nas linhas em que ambos treinaram, contra os rótulos **corrigidos**. Candidato ≥ atual |
 | `technical_accuracy_not_lower` | acerto técnico x não do candidato ≥ o do atual |
 | `latency_p95_not_doubled` | p95 do `/triage` ≤ max(2 × atual, atual + 1 ms) |
 
-O IC pareado só cobre a amostragem dos grupos de teste, **não** a variância do treino (folds, calibração). Por isso o `cv_f1_not_lower` existe: um ganho no teste que a validação cruzada não enxerga é tratado como ruído.
+O IC pareado só cobre a amostragem dos grupos de teste, **não** a variância do treino (folds, calibração). Por isso o `cv_f1_not_lower` existe (e compara as duas validações cruzadas na mesma base, com os rótulos corrigidos, não cada uma na sua): um ganho no teste que a validação cruzada não enxerga é tratado como ruído.
 
 Promover = gravar `models/trained/triage_model.joblib` e `.json` (a versão anterior fica em `triage_model.previous.*` para voltar atrás), registrar o modelo no Model Registry com o alias `champion` e a tag `labelset_version`. O JSON do modelo ganha `relabel` (versão do conjunto, digest do relatório, revisões no treino). O candidato é treinado só nas linhas de treino, como o campeão de `train.py`. O relatório de qualidade `artifacts/quality/classifier.json` **não** é regerado: rode `src.ml.training.train` para atualizá-lo.
 
@@ -83,7 +83,7 @@ Ainda **não há revisões humanas reais**: a fila de falhas trata de perguntas 
 | Acerto técnico x não | 0,7353 | 0,7396 |
 | p95 do `/triage` (ms) | 1,833 | 1,822 |
 
-Ganho pareado de F1 macro no teste: **−0,0254** [−0,0442; −0,0081]. Decisão: **não promover** (simulação e ganho não significativo). Leitura honesta: mais 1.226 linhas rotuladas de graça **não** melhoraram o F1 macro no teste, e a queda de 0,025 não é confirmada pela validação cruzada (que subiu 0,006). Isso é o ruído de treino que o IC pareado não cobre (classes raras viram de lado com 12% de linhas a mais; a acurácia subiu de 0,402 para 0,407). Sem o critério `cv_f1_not_lower`, um ganho espúrio igual e contrário seria promovido. Latência: igual (p95 1,8 ms nos dois).
+Ganho pareado de F1 macro no teste: **−0,0254** [−0,0442; −0,0081]. Decisão: **não promover** (simulação e ganho não significativo). Leitura honesta: mais 1.226 linhas rotuladas de graça **não** melhoraram o F1 macro no teste, e a queda de 0,025 não é confirmada pela validação cruzada (na base comum: 0,2625 → 0,2665). Isso é o ruído de treino que o IC pareado não cobre (classes raras viram de lado com 12% de linhas a mais; a acurácia subiu de 0,402 para 0,407). O critério `cv_f1_not_lower` impede que um ganho espúrio igual e contrário seja promovido. Latência: igual (p95 1,8 ms nos dois).
 
 Sem revisões (`relabels.jsonl` ausente ou vazio): `status: skipped`, `reason: no_reviews`, nenhum modelo tocado (execução registrada no MLflow).
 

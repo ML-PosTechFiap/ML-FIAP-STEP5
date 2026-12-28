@@ -202,6 +202,7 @@ def _fit_candidate(name, pipeline, x_train, y_train, x_test, y_test, labels, gro
         "predictions": predictions,
         "proba": calibrated_proba,
         "classes": classes,
+        "oof_predictions": oof_predictions,
         "cv_technical_accuracy": float(
             (technical_binary(y_array, TECHNICAL_QUEUES) == technical_binary(oof_predictions, TECHNICAL_QUEUES)).mean()
         ),

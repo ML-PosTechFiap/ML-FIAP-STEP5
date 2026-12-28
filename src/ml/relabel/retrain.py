@@ -34,6 +34,7 @@ import pandas as pd
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sklearn.base import clone
+from sklearn.metrics import f1_score
 
 from src.config import (
     DATASET_FILE,
@@ -90,7 +91,9 @@ def build_augmented(base: pd.DataFrame, labelset: LabelSet) -> tuple[pd.DataFram
     frame = base[["text", "clean_text", "label"]].copy()
     frame["label_original"] = frame["label"]
     frame["source"] = "base"
-    position = {text: index for index, text in enumerate(frame["clean_text"])}
+    position: dict[str, list[int]] = {}
+    for index, text in enumerate(frame["clean_text"]):
+        position.setdefault(text, []).append(index)
     new_rows, corrected, confirmed, too_short = [], 0, 0, 0
     seen_new: dict[str, int] = {}
     for record in labelset.records:
@@ -98,13 +101,14 @@ def build_augmented(base: pd.DataFrame, labelset: LabelSet) -> tuple[pd.DataFram
         if len(cleaned) < MIN_CLEAN_CHARS:
             too_short += 1
         elif cleaned in position:  # a ticket of the dataset: the human label replaces the original one
-            index = position[cleaned]
-            if frame.iat[index, frame.columns.get_loc("label")] == record["label"]:
+            column = frame.columns.get_loc("label")
+            if all(frame.iat[index, column] == record["label"] for index in position[cleaned]):
                 confirmed += 1
             else:
                 corrected += 1
-                frame.iat[index, frame.columns.get_loc("label")] = record["label"]
-                frame.iat[index, frame.columns.get_loc("source")] = "base_corrected"
+                for index in position[cleaned]:  # every copy of a duplicated text gets the human label
+                    frame.iat[index, column] = record["label"]
+                    frame.iat[index, frame.columns.get_loc("source")] = "base_corrected"
         elif cleaned in seen_new:  # two reviews that clean to the same text: the later id wins
             new_rows[seen_new[cleaned]]["label"] = record["label"]
         else:
@@ -279,8 +283,10 @@ def _arm_metrics(y_test, fit, groups_test, classes) -> dict:
     }
 
 
-def _hash_texts(texts) -> str:
-    joined = "\n".join(sorted(text_hash(t) for t in texts))
+def _hash_texts(texts, labels=None) -> str:
+    """Order-free digest of the texts (and, when given, of their labels)."""
+    labels = [""] * len(texts) if labels is None else list(labels)
+    joined = "\n".join(sorted(f"{text_hash(t)}\t{label}" for t, label in zip(texts, labels, strict=True)))
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
 
 
@@ -334,9 +340,13 @@ def run_retrain(
         current, candidate = current_job.result(), candidate_job.result()
     classes = candidate["classes"]
     groups_test = groups[test]
+    # Common base: both OOF predictions scored against the CORRECTED labels, on the rows both models trained on.
+    truth = frame["label"].iloc[train].to_numpy()
+    cv_current = float(f1_score(truth[old_rows], current["oof_predictions"], average="macro"))
+    cv_candidate = float(f1_score(truth[old_rows], np.asarray(candidate["oof_predictions"])[old_rows], average="macro"))
     arms = {
-        "current": _arm_metrics(y_test, current, groups_test, classes),
-        "candidate": _arm_metrics(y_test, candidate, groups_test, classes),
+        "current": _arm_metrics(y_test, current, groups_test, classes) | {"cv_f1_macro_corrected": cv_current},
+        "candidate": _arm_metrics(y_test, candidate, groups_test, classes) | {"cv_f1_macro_corrected": cv_candidate},
     }
     delta = paired_group_bootstrap(y_test, current["predictions"], candidate["predictions"], classes, groups_test,
                                    resamples)  # fmt: skip
@@ -349,7 +359,7 @@ def run_retrain(
         },
         "dataset": {
             "base_rows": len(base),
-            "base_sha256": _hash_texts(base["clean_text"]),
+            "base_sha256": _hash_texts(base["clean_text"], base["label"]),
         },
         "labelset": {
             "version": labelset.version, **info, "by_label": labelset.label_counts(),
@@ -381,8 +391,8 @@ def run_retrain(
         reviews_in_train=reviews_in_train, delta=delta,
         technical_current=arms["current"]["technical_accuracy"],
         technical_candidate=arms["candidate"]["technical_accuracy"],
-        cv_f1_current=arms["current"]["cv_f1_macro_mean"],
-        cv_f1_candidate=arms["candidate"]["cv_f1_macro_mean"],
+        cv_f1_current=arms["current"]["cv_f1_macro_corrected"],
+        cv_f1_candidate=arms["candidate"]["cv_f1_macro_corrected"],
         p95_current=report["latency_triage"]["current"]["p95_ms"],
         p95_candidate=report["latency_triage"]["candidate"]["p95_ms"], simulated=simulated,
     )  # fmt: skip
@@ -415,6 +425,7 @@ def promote_files(candidate: dict, report: dict, model_path: Path = MODEL_PATH, 
         "metrics": {key: round(scores[key], 4) for key in ("accuracy", "f1_macro", "f1_weighted")},
         "metrics_split": "leak-free (grouped near-duplicates), dataset + human re-labels",
         "cv_f1_macro_mean": round(arm["cv_f1_macro_mean"], 4),
+        "cv_f1_macro_corrected": round(arm["cv_f1_macro_corrected"], 4),
         "cv_technical_accuracy": round(arm["cv_technical_accuracy"], 4),
         "technical_accuracy": round(arm["technical_accuracy"], 4),
         "calibration": {
@@ -433,7 +444,9 @@ def promote_files(candidate: dict, report: dict, model_path: Path = MODEL_PATH, 
     return metadata
 
 
-def log_to_mlflow(report: dict, files: list[Path], candidate: dict | None = None, register: bool = False) -> dict:
+def log_to_mlflow(
+    report: dict, files: list[Path], candidate: dict | None = None, register: bool = False, on_registered=None
+) -> dict:
     """One run per execution (also the skipped ones); the model is logged and aliased "champion" only on promotion."""
     import mlflow
     import mlflow.sklearn
@@ -482,6 +495,8 @@ def log_to_mlflow(report: dict, files: list[Path], candidate: dict | None = None
             )  # fmt: skip
             version = mlflow.register_model(info.model_uri, REGISTERED_MODEL)
             client = MlflowClient()
+            if on_registered is not None:
+                on_registered(int(version.version), run.info.run_id)  # files first, alias last
             client.set_registered_model_alias(REGISTERED_MODEL, "champion", version.version)
             client.set_model_version_tag(
                 REGISTERED_MODEL, version.version, "labelset_version", report["labelset"]["version"]
@@ -523,7 +538,9 @@ def render_markdown(report: dict) -> str:
             "|---|---:|---:|",
             f"| F1 macro [IC95% por grupo] | {f1(cur)} | {f1(cand)} |",
             f"| Acerto técnico x não | {cur['technical_accuracy']:.4f} | {cand['technical_accuracy']:.4f} |",
-            f"| F1 macro na validação cruzada | {cur['cv_f1_macro_mean']:.4f} | {cand['cv_f1_macro_mean']:.4f} |",
+            f"| F1 macro na VC (base de cada um) | {cur['cv_f1_macro_mean']:.4f} | {cand['cv_f1_macro_mean']:.4f} |",
+            "| F1 macro na VC (rótulos corrigidos, base comum) "
+            f"| {cur['cv_f1_macro_corrected']:.4f} | {cand['cv_f1_macro_corrected']:.4f} |",
             f"| p95 do /triage (ms) | {lat['current']['p95_ms']} | {lat['candidate']['p95_ms']} |",
             "",
             f"Ganho de F1 macro (pareado, por grupo): **{delta['value']:+.4f}** "
@@ -578,10 +595,15 @@ def main(argv=None) -> int:
     promote = report["status"] == "evaluated" and report["decision"]["promote"] and not args.no_promote
     ids = {"run_id": None, "version": None}
     if not args.no_mlflow:
-        ids = log_to_mlflow(report, files, candidate, register=promote)
+
+        def write_files(version, run_id):
+            promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, version, run_id)
+            report["promoted"] = True
+
+        ids = log_to_mlflow(report, files, candidate, register=promote, on_registered=write_files)
         report["mlflow"] = ids
-    if promote:
-        promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, ids["version"], ids["run_id"])
+    elif promote:
+        promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, None, None)
         report["promoted"] = True
     write_reports(report, args.out_dir)
     print(render_markdown(report))

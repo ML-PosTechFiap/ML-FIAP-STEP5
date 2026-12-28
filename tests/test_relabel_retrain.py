@@ -288,7 +288,17 @@ def test_run_and_model_are_registered_in_mlflow(evaluated, tmp_path, monkeypatch
     _, _, report, candidate = evaluated
     candidate = {**candidate, "sample": pd.DataFrame({"clean_text": ["printer is broken"]})}
     files = rt.write_reports(report, tmp_path / "out")
-    ids = rt.log_to_mlflow(report, files, candidate, register=True)
+    order = []
+
+    def files_first(version, run_id):
+        try:
+            MlflowClient().get_model_version_by_alias(train.REGISTERED_MODEL, "champion")
+            order.append("alias_already_set")
+        except Exception:
+            order.append("no_alias_yet")
+
+    ids = rt.log_to_mlflow(report, files, candidate, register=True, on_registered=files_first)
+    assert order == ["no_alias_yet"]  # the callback (promote_files) ran before the alias existed
     assert ids["version"] == 1 and ids["run_id"]
     client = MlflowClient()
     assert int(client.get_model_version_by_alias(train.REGISTERED_MODEL, "champion").version) == 1
@@ -358,3 +368,36 @@ def test_no_promote_flag_evaluates_without_touching_the_model(cli, monkeypatch):
     monkeypatch.setattr(rt, "decide", lambda **_: {"promote": True, "checks": {"forced": True}, "failed": []})
     assert rt.main(_args(tmp_path, labels, "--no-promote", "--no-mlflow")) == 0
     assert not (tmp_path / "model").exists()
+
+
+# --- review fixes -----------------------------------------------------------------------------------------------------
+
+
+def test_duplicated_clean_text_corrects_every_copy():
+    base = make_base()
+    base = pd.concat([base, base.iloc[[0, 0]]], ignore_index=True)  # the same text three times
+    target = base["clean_text"].iloc[0]
+    new = next(label for label in LABELS if label != base["label"].iloc[0])
+    frame, info = rt.build_augmented(base, LabelSet([review(base["text"].iloc[0], new)]))
+    same = frame[frame["clean_text"] == target]
+    assert len(same) == 3 and set(same["label"]) == {new} and set(same["source"]) == {"base_corrected"}
+    assert info["corrected_base_rows"] >= 1
+
+
+def test_labels_change_the_dataset_digest():
+    base = make_base()
+    other = base.copy()
+    other.loc[0, "label"] = next(label for label in LABELS if label != base["label"].iloc[0])
+    assert rt._hash_texts(base["clean_text"], base["label"]) != rt._hash_texts(other["clean_text"], other["label"])
+
+
+def test_private_file_is_chmoded_before_writing_and_loose_mode_warns(tmp_path, caplog):
+    path = tmp_path / "relabels.jsonl"
+    path.write_text("")
+    os.chmod(path, 0o644)  # pre-existing loose file
+    append_review(path, "Printer broken in the second floor office", "IT Support", "ana", LABELS, now=FIXED)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    os.chmod(path, 0o644)
+    with caplog.at_level("WARNING"):
+        load_labelset(path, LABELS)
+    assert "0600" in caplog.text
