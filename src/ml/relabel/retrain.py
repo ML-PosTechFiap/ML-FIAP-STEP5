@@ -23,6 +23,7 @@ import hashlib
 import json
 import shutil
 import statistics
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -598,10 +599,22 @@ def main(argv=None) -> int:
 
         def write_files(version, run_id):
             promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, version, run_id)
-            report["promoted"] = True
+            report["model_files_written"] = True
 
-        ids = log_to_mlflow(report, files, candidate, register=promote, on_registered=write_files)
+        try:
+            ids = log_to_mlflow(report, files, candidate, register=promote, on_registered=write_files)
+        except Exception as exc:  # the alias (or the registry) failed: never report a promotion that did not finish
+            if not promote:
+                raise
+            report["promoted"] = False
+            report["promotion_error"] = f"{type(exc).__name__}: {exc}"
+            write_reports(report, args.out_dir)
+            print(render_markdown(report))
+            print(f"Promoção NÃO concluída: {report['promotion_error']}", file=sys.stderr)
+            return 1
         report["mlflow"] = ids
+        if promote and ids["version"] is not None:
+            report["promoted"] = True  # only after the "champion" alias was written
     elif promote:
         promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, None, None)
         report["promoted"] = True

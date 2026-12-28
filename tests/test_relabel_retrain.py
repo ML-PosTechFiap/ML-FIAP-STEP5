@@ -353,6 +353,22 @@ def test_command_promotes_when_the_gate_passes(cli, monkeypatch):
     assert (tmp_path / "model" / "triage_model.joblib").exists()
 
 
+def test_failed_alias_write_leaves_promoted_false_and_records_the_error(cli, monkeypatch):
+    from mlflow.tracking import MlflowClient
+
+    tmp_path, labels = cli
+    monkeypatch.setattr(rt, "decide", lambda **_: {"promote": True, "checks": {"forced": True}, "failed": []})
+
+    def broken_alias(self, *args, **kwargs):
+        raise RuntimeError("registry unavailable")
+
+    monkeypatch.setattr(MlflowClient, "set_registered_model_alias", broken_alias)
+    assert rt.main(_args(tmp_path, labels)) == 1
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is False
+    assert "registry unavailable" in saved["promotion_error"] and "mlflow" not in saved
+
+
 def test_command_keeps_the_champion_when_the_gain_is_not_significant(cli, monkeypatch):
     tmp_path, labels = cli
     tie = {"value": 0.0, "low": -0.02, "high": 0.02, "share_of_resamples_above_zero": 0.5, "unit": "group"}
