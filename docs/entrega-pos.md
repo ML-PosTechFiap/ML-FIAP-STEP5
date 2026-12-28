@@ -44,3 +44,5 @@ Este documento consolida a arquitetura, os guardrails, o pipeline de dados, a av
 ## Revisão de falhas
 
 Fila anônima de falhas (votos 👎, injeção, evidência baixa, latência) e candidatos a cenário: [`docs/revisao-de-falhas.md`](revisao-de-falhas.md).
+
+Re-rotulagem humana e re-treino offline com critério de promoção: [`docs/relabel-retrain.md`](relabel-retrain.md).

@@ -20,7 +20,7 @@ Tudo roda em **Docker** e foi desenhado para escalar na nuvem com proteção de 
 api/            FastAPI: main.py, routes/ (health, triage, chat, demo), schemas/ (Pydantic), dependencies/, middleware/
 frontend/       página de apresentação /demo: React + Vite + Tailwind + GSAP (src/views, src/components, src/lib)
 src/config.py   caminhos e parâmetros (dataset, semente, MLflow, modelo servido)
-src/ml/         preprocessing/ (limpeza e dataset), training/ (pipelines, train, tune), evaluation/, prediction/
+src/ml/         preprocessing/ (limpeza e dataset), training/ (pipelines, train, tune), relabel/ (rótulos humanos e re-treino), evaluation/, prediction/
 src/rag/        ingestion/ (PDF), chunking/, retrieval/ (FAISS + BM25 híbrido), generation/ (prompt, LLM, respondedor extrativo), evidence.py, text_units.py, service.py, evaluation.py
 src/guardrails/ input_guard (injection, temas proibidos), pii (LGPD), relevance, output_guard
 src/monitoring/ drift/ (degradação, descritores, amostragem) e reports/ (Evidently, MLflow)
@@ -137,6 +137,10 @@ Cada modelo é uma execução no experimento `support-ticket-triage`, com parâm
 ### Custo em latência
 
 Medido com o `TestClient` sobre a API real (370 requisições após 30 de aquecimento, `/triage`), só medição: com o campeão TF-IDF + LogisticRegression, p50 1,6 ms e **p95 1,7 ms** (duas rodadas: 1,72 e 1,73 ms). Antes: SVM com embeddings p95 14,1 a 17,3 ms; TF-IDF anterior p95 4,3 a 5,7 ms (máquina e carga diferentes). Para voltar ao SVM com embeddings é preciso treinar com `--models` que o inclua e aceitar o custo de embedding (~5 ms por chamado) sem ganho de qualidade medível.
+
+### Re-rotulagem e re-treino (ciclo da fila de falhas)
+
+Revisões humanas viram um conjunto de rótulos versionado (`data/labels/relabels.jsonl`, fora do git, 0600) e `uv run python -m src.ml.relabel.retrain` re-treina offline (sem chave de LLM): junta as revisões ao dataset respeitando os grupos de quase duplicatas (nenhum grupo cruza treino e teste), compara o campeão novo com o atual (F1 macro com IC 95% por grupo, bootstrap pareado, p95 do `/triage`) e **só promove se o limite inferior do IC do ganho for > 0**, a validação cruzada concordar, o acerto técnico e a latência não piorarem. O relatório (`reports/relabel_retrain.{json,md}`, com `digest` reprodutível) e uma execução no MLflow são gravados sempre; sem revisões o comando pula e não toca no modelo. Medido (simulação com 1.500 linhas do dataset como revisões, nunca promove): F1 macro 0,289 [0,252–0,316] → 0,264 [0,227–0,289], **não promovido**. Detalhes, critérios e limites em [docs/relabel-retrain.md](docs/relabel-retrain.md).
 
 ## API
 
