@@ -226,6 +226,7 @@ def test_report_digest_is_reproducible_and_ignores_latency(evaluated):
 def _decide(**over):
     args = {
         "reviews_in_train": 10, "delta": {"low": 0.01}, "technical_current": 0.7, "technical_candidate": 0.7,
+        "cv_f1_current": 0.27, "cv_f1_candidate": 0.28,
         "p95_current": 2.0, "p95_candidate": 2.5, "simulated": False,
     }  # fmt: skip
     return rt.decide(**{**args, **over})
@@ -235,6 +236,7 @@ def test_gate_promotes_only_when_everything_holds():
     assert _decide()["promote"] is True
     assert _decide(delta={"low": -0.001})["failed"] == ["f1_gain_significant"]  # positive point, interval crosses 0
     assert _decide(delta={"low": 0.0})["promote"] is False
+    assert _decide(cv_f1_candidate=0.26)["failed"] == ["cv_f1_not_lower"]  # test gain the dev data does not see
     assert _decide(reviews_in_train=0)["failed"] == ["reviews_in_train"]
     assert _decide(technical_candidate=0.69)["failed"] == ["technical_accuracy_not_lower"]
     assert _decide(p95_candidate=4.5)["failed"] == ["latency_p95_not_doubled"]
@@ -294,3 +296,65 @@ def test_run_and_model_are_registered_in_mlflow(evaluated, tmp_path, monkeypatch
     assert run.data.tags["kind"] == "relabel_retrain" and "f1_gain_low" in run.data.metrics
     names = {a.path for a in client.list_artifacts(ids["run_id"], "relabel")}
     assert names == {"relabel/relabel_retrain.json", "relabel/relabel_retrain.md"}
+
+
+# --- the command, end to end ------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def cli(tmp_path, monkeypatch):
+    from src.ml.training import embeddings, train
+
+    base = make_base(templates=60, copies=6)
+    monkeypatch.setattr("src.ml.preprocessing.dataset.load_processed", lambda: base)
+
+    class FakeEmbedder:
+        def transform(self, texts):
+            return embed(texts)
+
+    monkeypatch.setattr(embeddings, "SentenceEmbedder", FakeEmbedder)
+    monkeypatch.setattr(rt, "MODEL_PATH", tmp_path / "model" / "triage_model.joblib")
+    monkeypatch.setattr(rt, "MODEL_METADATA_PATH", tmp_path / "model" / "triage_model.json")
+    monkeypatch.setattr(rt, "LATENCY_REQUESTS", 6)
+    monkeypatch.setattr(train, "MLFLOW_DIR", tmp_path / "mlflow")
+    monkeypatch.setattr(train, "MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setattr(train, "MLFLOW_ARTIFACT_ROOT", (tmp_path / "artifacts").as_uri())
+    monkeypatch.setattr(
+        rt, "measure_latency", lambda *a, **k: {m: {"p50_ms": 1.0, "p95_ms": 1.0} for m in ("current", "candidate")}
+    )
+    labels = tmp_path / "relabels.jsonl"
+    for i, row in enumerate(base.iloc[::9].head(20).itertuples()):
+        append_review(labels, f"{row.text} extra{i} words here", row.label, "ana", LABELS, now=FIXED)
+    return tmp_path, labels
+
+
+def _args(tmp_path, labels, *extra):
+    return ["--labelset", str(labels), "--out-dir", str(tmp_path / "out"), *extra]
+
+
+def test_command_promotes_when_the_gate_passes(cli, monkeypatch):
+    tmp_path, labels = cli
+    monkeypatch.setattr(rt, "decide", lambda **_: {"promote": True, "checks": {"forced": True}, "failed": []})
+    assert rt.main(_args(tmp_path, labels)) == 0
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is True and saved["mlflow"]["version"] == 1
+    metadata = json.loads((tmp_path / "model" / "triage_model.json").read_text(encoding="utf-8"))
+    assert metadata["registered_version"] == 1 and metadata["relabel"]["report_digest"] == saved["digest"]
+    assert (tmp_path / "model" / "triage_model.joblib").exists()
+
+
+def test_command_keeps_the_champion_when_the_gain_is_not_significant(cli, monkeypatch):
+    tmp_path, labels = cli
+    tie = {"value": 0.0, "low": -0.02, "high": 0.02, "share_of_resamples_above_zero": 0.5, "unit": "group"}
+    monkeypatch.setattr(rt, "paired_group_bootstrap", lambda *a, **k: tie)
+    assert rt.main(_args(tmp_path, labels)) == 0
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is False and "f1_gain_significant" in saved["decision"]["failed"]
+    assert not (tmp_path / "model").exists() and "mlflow" in saved  # run logged, model untouched
+
+
+def test_no_promote_flag_evaluates_without_touching_the_model(cli, monkeypatch):
+    tmp_path, labels = cli
+    monkeypatch.setattr(rt, "decide", lambda **_: {"promote": True, "checks": {"forced": True}, "failed": []})
+    assert rt.main(_args(tmp_path, labels, "--no-promote", "--no-mlflow")) == 0
+    assert not (tmp_path / "model").exists()

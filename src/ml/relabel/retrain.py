@@ -188,9 +188,21 @@ def paired_group_bootstrap(
     }  # fmt: skip
 
 
-def decide(*, reviews_in_train: int, delta: dict, technical_current: float, technical_candidate: float,
-           p95_current: float | None, p95_candidate: float | None, simulated: bool) -> dict:  # fmt: skip
-    """Every check must hold. The gain must be significant (95% interval above MIN_GAIN), not just positive."""
+def decide(
+    *,
+    reviews_in_train: int,
+    delta: dict,
+    technical_current: float,
+    technical_candidate: float,
+    cv_f1_current: float,
+    cv_f1_candidate: float,
+    p95_current: float | None,
+    p95_candidate: float | None,
+    simulated: bool,
+) -> dict:
+    """Every check must hold. The gain must be significant (95% interval above MIN_GAIN), not just positive. The paired
+    interval only covers the sampling of the TEST groups, not the training variance (folds, calibration), so the
+    development metric (grouped CV, no test involved) must agree: a test gain the CV does not see is noise."""
     latency_ok = (
         p95_current is not None
         and p95_candidate is not None
@@ -200,6 +212,7 @@ def decide(*, reviews_in_train: int, delta: dict, technical_current: float, tech
         "not_simulated": not simulated,
         "reviews_in_train": reviews_in_train > 0,
         "f1_gain_significant": delta["low"] > MIN_GAIN,
+        "cv_f1_not_lower": cv_f1_candidate >= cv_f1_current - 1e-9,
         "technical_accuracy_not_lower": technical_candidate >= technical_current - 1e-9,
         "latency_p95_not_doubled": bool(latency_ok),
     }
@@ -368,6 +381,8 @@ def run_retrain(
         reviews_in_train=reviews_in_train, delta=delta,
         technical_current=arms["current"]["technical_accuracy"],
         technical_candidate=arms["candidate"]["technical_accuracy"],
+        cv_f1_current=arms["current"]["cv_f1_macro_mean"],
+        cv_f1_candidate=arms["candidate"]["cv_f1_macro_mean"],
         p95_current=report["latency_triage"]["current"]["p95_ms"],
         p95_candidate=report["latency_triage"]["candidate"]["p95_ms"], simulated=simulated,
     )  # fmt: skip
