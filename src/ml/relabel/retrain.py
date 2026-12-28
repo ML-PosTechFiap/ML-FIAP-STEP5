@@ -23,6 +23,7 @@ import hashlib
 import json
 import shutil
 import statistics
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -444,6 +445,24 @@ def promote_files(candidate: dict, report: dict, model_path: Path = MODEL_PATH, 
     return metadata
 
 
+class MlflowPromotionError(Exception):
+    """Registration/alias failed after the run started; keeps what really happened for the report."""
+
+    def __init__(self, cause: Exception, run_id: str, version: int | None, alias_set: bool):
+        super().__init__(f"{type(cause).__name__}: {cause}")
+        self.run_id, self.version, self.alias_set = run_id, version, alias_set
+
+
+def restore_champion_files(model_path: Path, metadata_path: Path, existed: dict) -> None:
+    """Puts the previous champion back where the API loads it (or removes the new files if there was none)."""
+    for path in (model_path, metadata_path):
+        previous = path.with_name(f"{path.stem}.previous{path.suffix}")
+        if existed.get(path) and previous.exists():
+            shutil.copy2(previous, path)
+        elif not existed.get(path):
+            path.unlink(missing_ok=True)
+
+
 def log_to_mlflow(
     report: dict, files: list[Path], candidate: dict | None = None, register: bool = False, on_registered=None
 ) -> dict:
@@ -458,7 +477,7 @@ def log_to_mlflow(
     experiment_id = setup_mlflow()
     with mlflow.start_run(experiment_id=experiment_id, run_name="relabel-retrain") as run:
         mlflow.set_tags({"kind": "relabel_retrain", "status": report["status"], "simulated": str(report["simulated"]),
-                         "promoted": str(register), "labelset_version": report["labelset"]["version"]})  # fmt: skip
+                         "promoted": "False", "labelset_version": report["labelset"]["version"]})  # fmt: skip
         mlflow.log_params(
             {
                 "model": report.get("model") or report["config"]["model"],
@@ -469,7 +488,7 @@ def log_to_mlflow(
             }
         )
         if report["status"] == "evaluated":
-            decision, latency = report["decision"], report["latency_triage"]
+            latency = report["latency_triage"]
             mlflow.log_metrics(
                 {
                     "f1_macro_current": report["current"]["f1_macro"]["value"],
@@ -480,29 +499,49 @@ def log_to_mlflow(
                     "p95_ms_current": latency["current"]["p95_ms"],
                     "p95_ms_candidate": latency["candidate"]["p95_ms"],
                     "groups_crossing_train_test": report["split"]["groups_crossing_train_test"],
-                    "promoted": float(decision["promote"] and register),
+                    "promoted": 0.0,  # becomes 1.0 only after the alias is written
                 }
             )
         for file in files:
             mlflow.log_artifact(str(file), artifact_path="relabel")
         out = {"run_id": run.info.run_id, "version": None}
         if register and candidate is not None:
-            model, sample = candidate["model"], candidate["sample"]
-            info = mlflow.sklearn.log_model(
-                model, name="model", signature=infer_signature(sample, model.predict(sample)),
-                input_example=sample.iloc[:2], skops_trusted_types=trusted_types(model),
-                pip_requirements=_pip_requirements(),
-            )  # fmt: skip
-            version = mlflow.register_model(info.model_uri, REGISTERED_MODEL)
-            client = MlflowClient()
-            if on_registered is not None:
-                on_registered(int(version.version), run.info.run_id)  # files first, alias last
-            client.set_registered_model_alias(REGISTERED_MODEL, "champion", version.version)
-            client.set_model_version_tag(
-                REGISTERED_MODEL, version.version, "labelset_version", report["labelset"]["version"]
-            )
-            out["version"] = int(version.version)
+            version_number, alias_set = None, False
+            try:
+                model, sample = candidate["model"], candidate["sample"]
+                info = mlflow.sklearn.log_model(
+                    model, name="model", signature=infer_signature(sample, model.predict(sample)),
+                    input_example=sample.iloc[:2], skops_trusted_types=trusted_types(model),
+                    pip_requirements=_pip_requirements(),
+                )  # fmt: skip
+                version = mlflow.register_model(info.model_uri, REGISTERED_MODEL)
+                version_number = int(version.version)
+                client = MlflowClient()
+                if on_registered is not None:
+                    on_registered(version_number, run.info.run_id)  # files first, alias last
+                client.set_registered_model_alias(REGISTERED_MODEL, "champion", version.version)
+                alias_set = True
+                mlflow.set_tag("promoted", "True")  # only now that the alias exists
+                mlflow.log_metric("promoted", 1.0)
+                client.set_model_version_tag(
+                    REGISTERED_MODEL, version.version, "labelset_version", report["labelset"]["version"]
+                )
+            except Exception as exc:
+                raise MlflowPromotionError(exc, run.info.run_id, version_number, alias_set) from exc
+            out["version"] = version_number
     return out
+
+
+def promotion_failure_lines(report: dict) -> list[str]:
+    if not report.get("promotion_error"):
+        return []
+    state = (
+        "o alias `champion` JÁ foi movido para a nova versão (só um passo posterior falhou)"
+        if report.get("champion_alias_set")
+        else "o alias `champion` não foi movido"
+        + ("; arquivos do modelo anterior restaurados" if report.get("model_files_restored") else "")
+    )
+    return [f"**Promoção NÃO concluída**: `{report['promotion_error']}`. Estado real: {state}.", ""]
 
 
 def render_markdown(report: dict) -> str:
@@ -553,6 +592,7 @@ def render_markdown(report: dict) -> str:
             "",
             f"Decisão: {verdict}. A latência é medida e varia entre execuções; o digest cobre só o determinístico.",
             "",
+            *promotion_failure_lines(report),
         ]
     )
 
@@ -595,13 +635,37 @@ def main(argv=None) -> int:
     promote = report["status"] == "evaluated" and report["decision"]["promote"] and not args.no_promote
     ids = {"run_id": None, "version": None}
     if not args.no_mlflow:
+        existed = {}
 
         def write_files(version, run_id):
+            existed.update({path: path.exists() for path in (MODEL_PATH, MODEL_METADATA_PATH)})
             promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, version, run_id)
-            report["promoted"] = True
+            report["model_files_written"] = True
 
-        ids = log_to_mlflow(report, files, candidate, register=promote, on_registered=write_files)
+        try:
+            ids = log_to_mlflow(report, files, candidate, register=promote, on_registered=write_files)
+        except Exception as exc:  # never report a promotion that did not finish
+            if not promote:
+                raise
+            failure = exc if isinstance(exc, MlflowPromotionError) else MlflowPromotionError(exc, None, None, False)
+            report["promotion_error"] = str(failure)
+            report["promoted"] = failure.alias_set  # the alias really moved only if it was written
+            report["champion_alias_set"] = failure.alias_set
+            report["mlflow"] = {"run_id": failure.run_id, "version": failure.version}
+            if not failure.alias_set and existed:  # alias not moved: the API must keep serving the old champion
+                try:
+                    restore_champion_files(MODEL_PATH, MODEL_METADATA_PATH, existed)
+                    report["model_files_restored"] = True
+                except Exception as restore_exc:
+                    report["model_files_restored"] = False
+                    report["restore_error"] = f"{type(restore_exc).__name__}: {restore_exc}"
+            write_reports(report, args.out_dir)
+            print(render_markdown(report))
+            print(f"Promoção NÃO concluída: {report['promotion_error']}", file=sys.stderr)
+            return 1
         report["mlflow"] = ids
+        if promote and ids["version"] is not None:
+            report["promoted"] = True  # only after the "champion" alias was written
     elif promote:
         promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, None, None)
         report["promoted"] = True

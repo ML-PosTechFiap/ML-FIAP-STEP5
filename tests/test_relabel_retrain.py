@@ -353,6 +353,71 @@ def test_command_promotes_when_the_gate_passes(cli, monkeypatch):
     assert (tmp_path / "model" / "triage_model.joblib").exists()
 
 
+def _force_promotion(monkeypatch):
+    monkeypatch.setattr(rt, "decide", lambda **_: {"promote": True, "checks": {"forced": True}, "failed": []})
+
+
+def test_failed_alias_write_restores_the_old_champion_and_keeps_mlflow_unpromoted(cli, monkeypatch):
+    import mlflow
+    from mlflow.tracking import MlflowClient
+
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "triage_model.joblib").write_bytes(b"old-model")
+    (model_dir / "triage_model.json").write_text('{"registered_version": 0}', encoding="utf-8")
+
+    def broken_alias(self, *args, **kwargs):
+        raise RuntimeError("registry unavailable")
+
+    monkeypatch.setattr(MlflowClient, "set_registered_model_alias", broken_alias)
+    assert rt.main(_args(tmp_path, labels)) == 1
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is False and saved["champion_alias_set"] is False
+    assert "registry unavailable" in saved["promotion_error"] and saved["model_files_restored"] is True
+    assert (model_dir / "triage_model.joblib").read_bytes() == b"old-model"  # the API keeps the old champion
+    assert json.loads((model_dir / "triage_model.json").read_text(encoding="utf-8")) == {"registered_version": 0}
+    run_id = saved["mlflow"]["run_id"]
+    assert run_id and saved["mlflow"]["version"] == 1  # run id survives the failure path
+    run = mlflow.get_run(run_id)
+    assert run.data.tags["promoted"] == "False" and run.data.metrics["promoted"] == 0.0
+    markdown = (tmp_path / "out" / "relabel_retrain.md").read_text(encoding="utf-8")
+    assert "Promoção NÃO concluída" in markdown and "registry unavailable" in markdown
+
+
+def test_failed_alias_without_a_previous_champion_removes_the_new_files(cli, monkeypatch):
+    from mlflow.tracking import MlflowClient
+
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+    monkeypatch.setattr(MlflowClient, "set_registered_model_alias", lambda *a, **k: 1 / 0)
+    assert rt.main(_args(tmp_path, labels)) == 1
+    assert not (tmp_path / "model" / "triage_model.joblib").exists()
+    assert not (tmp_path / "model" / "triage_model.json").exists()
+
+
+def test_failed_version_tag_after_the_alias_reports_the_champion_as_moved(cli, monkeypatch):
+    import mlflow
+    from mlflow.tracking import MlflowClient
+
+    tmp_path, labels = cli
+    _force_promotion(monkeypatch)
+
+    def broken_tag(self, *args, **kwargs):
+        raise RuntimeError("tag store down")
+
+    monkeypatch.setattr(MlflowClient, "set_model_version_tag", broken_tag)
+    assert rt.main(_args(tmp_path, labels)) == 1
+    saved = json.loads((tmp_path / "out" / "relabel_retrain.json").read_text(encoding="utf-8"))
+    assert saved["promoted"] is True and saved["champion_alias_set"] is True
+    assert "tag store down" in saved["promotion_error"] and "model_files_restored" not in saved
+    assert (tmp_path / "model" / "triage_model.joblib").exists()  # new champion stays in place
+    assert mlflow.get_run(saved["mlflow"]["run_id"]).data.tags["promoted"] == "True"
+    markdown = (tmp_path / "out" / "relabel_retrain.md").read_text(encoding="utf-8")
+    assert "JÁ foi movido" in markdown
+
+
 def test_command_keeps_the_champion_when_the_gain_is_not_significant(cli, monkeypatch):
     tmp_path, labels = cli
     tie = {"value": 0.0, "low": -0.02, "high": 0.02, "share_of_resamples_above_zero": 0.5, "unit": "group"}
