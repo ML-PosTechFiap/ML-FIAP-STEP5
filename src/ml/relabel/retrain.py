@@ -453,14 +453,27 @@ class MlflowPromotionError(Exception):
         self.run_id, self.version, self.alias_set = run_id, version, alias_set
 
 
-def restore_champion_files(model_path: Path, metadata_path: Path, existed: dict) -> None:
-    """Puts the previous champion back where the API loads it (or removes the new files if there was none)."""
+def restore_champion_files(model_path: Path, metadata_path: Path, existed: dict) -> str:
+    """Puts the previous champion back where the API loads it (or removes the new files if there was none).
+
+    Returns what really happened: "restored" (some old file copied back), "removed_new_files" (there was no champion,
+    the new files were deleted) or "nothing_to_restore"."""
+    restored = removed = False
     for path in (model_path, metadata_path):
         previous = path.with_name(f"{path.stem}.previous{path.suffix}")
         if existed.get(path) and previous.exists():
             shutil.copy2(previous, path)
-        elif not existed.get(path):
-            path.unlink(missing_ok=True)
+            restored = True
+        elif not existed.get(path) and path.exists():
+            path.unlink()
+            removed = True
+    return "restored" if restored else "removed_new_files" if removed else "nothing_to_restore"
+
+
+def cleanup_previous_files(model_path: Path, metadata_path: Path) -> None:
+    """Deletes the `*.previous.*` backups of exactly these two files (same directory as the model, nothing else)."""
+    for path in (model_path, metadata_path):
+        path.with_name(f"{path.stem}.previous{path.suffix}").unlink(missing_ok=True)
 
 
 def log_to_mlflow(
@@ -540,6 +553,11 @@ def promotion_failure_lines(report: dict) -> list[str]:
         if report.get("champion_alias_set")
         else "o alias `champion` não foi movido"
         + ("; arquivos do modelo anterior restaurados" if report.get("model_files_restored") else "")
+        + (
+            "; arquivos novos removidos (não havia campeão anterior)"
+            if report.get("model_files_action") == "removed_new_files"
+            else ""
+        )
     )
     return [f"**Promoção NÃO concluída**: `{report['promotion_error']}`. Estado real: {state}.", ""]
 
@@ -608,6 +626,19 @@ def write_reports(report: dict, out_dir: Path) -> list[Path]:
     return [json_path, md_path]
 
 
+def _rollback_files(report: dict, existed: dict) -> None:
+    """Restores the champion files and records what really happened; keeps the backups if the restore failed."""
+    try:
+        action = restore_champion_files(MODEL_PATH, MODEL_METADATA_PATH, existed)
+        report["model_files_action"] = action
+        report["model_files_restored"] = action == "restored"
+        cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH)
+    except Exception as restore_exc:
+        report["model_files_restored"] = False
+        report["model_files_action"] = "restore_failed"
+        report["restore_error"] = f"{type(restore_exc).__name__}: {restore_exc}"
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", default=DEFAULT_MODEL)
@@ -653,12 +684,9 @@ def main(argv=None) -> int:
             report["champion_alias_set"] = failure.alias_set
             report["mlflow"] = {"run_id": failure.run_id, "version": failure.version}
             if not failure.alias_set and existed:  # alias not moved: the API must keep serving the old champion
-                try:
-                    restore_champion_files(MODEL_PATH, MODEL_METADATA_PATH, existed)
-                    report["model_files_restored"] = True
-                except Exception as restore_exc:
-                    report["model_files_restored"] = False
-                    report["restore_error"] = f"{type(restore_exc).__name__}: {restore_exc}"
+                _rollback_files(report, existed)
+            elif failure.alias_set:
+                cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH)  # promotion stands; backups are not needed
             write_reports(report, args.out_dir)
             print(render_markdown(report))
             print(f"Promoção NÃO concluída: {report['promotion_error']}", file=sys.stderr)
@@ -666,9 +694,22 @@ def main(argv=None) -> int:
         report["mlflow"] = ids
         if promote and ids["version"] is not None:
             report["promoted"] = True  # only after the "champion" alias was written
+            cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH)
     elif promote:
-        promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, None, None)
+        existed = {path: path.exists() for path in (MODEL_PATH, MODEL_METADATA_PATH)}
+        try:
+            promote_files(candidate, report, MODEL_PATH, MODEL_METADATA_PATH, None, None)
+        except Exception as exc:  # partial write: put the old champion back
+            report["promotion_error"] = f"{type(exc).__name__}: {exc}"
+            report["promoted"] = False
+            report["champion_alias_set"] = False
+            _rollback_files(report, existed)
+            write_reports(report, args.out_dir)
+            print(render_markdown(report))
+            print(f"Promoção NÃO concluída: {report['promotion_error']}", file=sys.stderr)
+            return 1
         report["promoted"] = True
+        cleanup_previous_files(MODEL_PATH, MODEL_METADATA_PATH)
     write_reports(report, args.out_dir)
     print(render_markdown(report))
     print(f"Relatório: {files[0]}" + (f" · MLflow run {ids['run_id']}" if ids["run_id"] else ""))
