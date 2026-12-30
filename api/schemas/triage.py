@@ -57,3 +57,5 @@ class HealthResponse(BaseModel):
     rag_ready: bool = False
     llm_configured: bool = False
     manual_chunks: int | None = None
+    index_manifest_hash: str | None = None
+    index_documents: int | None = None

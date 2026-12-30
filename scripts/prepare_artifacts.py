@@ -40,17 +40,24 @@ def main() -> None:
 
         print(f"Manual gerado em {build()}")
 
-    from src.rag.retrieval.vectorstore import ManualIndex, local_embeddings
+    from src.rag.ingestion.pipeline import run_ingestion_pipeline
+    from src.rag.retrieval.vectorstore import local_embeddings
 
-    index = ManualIndex.from_folder(
+    result = run_ingestion_pipeline(
         MANUALS_DIR,
         local_embeddings(EMBEDDING_MODEL),
-        CHUNK_SIZE,
-        CHUNK_OVERLAP,
         cache_dir=VECTORSTORE_DIR,
         model_name=EMBEDDING_MODEL,
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+        force=args.force,
     )
-    print(f"Índice FAISS: {index.chunk_count} trechos em {VECTORSTORE_DIR} (embeddings {EMBEDDING_MODEL})")
+    status = "skip idempotente (manifesto inalterado)" if result.skipped else "reconstruído atomicamente"
+    manifest_hash = result.manifest.manifest_hash if result.manifest else result.index.fingerprint
+    print(
+        f"Índice FAISS ({status}): {result.index.chunk_count} trechos em {VECTORSTORE_DIR} "
+        f"(embeddings {EMBEDDING_MODEL}, manifesto {manifest_hash})"
+    )
 
 
 if __name__ == "__main__":

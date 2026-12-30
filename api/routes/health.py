@@ -10,6 +10,8 @@ def health(request: Request) -> HealthResponse:
     predictor = getattr(request.app.state, "predictor", None)
     metadata = predictor.metadata if predictor else {}
     chat = getattr(request.app.state, "chat_service", None)
+    manifest_hash = chat.index.fingerprint or None if chat else None
+    doc_count = getattr(chat.index, "document_count", None) if chat else None
     return HealthResponse(
         status="ok" if predictor else "degraded",
         model_loaded=predictor is not None,
@@ -18,4 +20,6 @@ def health(request: Request) -> HealthResponse:
         rag_ready=chat is not None,
         llm_configured=bool(chat and chat.llm_available),
         manual_chunks=chat.index.chunk_count if chat else None,
+        index_manifest_hash=manifest_hash,
+        index_documents=doc_count,
     )

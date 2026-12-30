@@ -9,7 +9,6 @@ question (src/rag/evidence.py) — which is what the relevance guardrail compare
 embeddings (or with hybrid=False) it is the plain dense index.
 """
 
-import hashlib
 import json
 import warnings
 from dataclasses import dataclass
@@ -29,6 +28,7 @@ from src.guardrails.scope import manual_vocabulary
 from src.rag.chunking.splitter import split_documents
 from src.rag.evidence import evidence_score, expand_query, identifiers, stems
 from src.rag.ingestion.loader import load_manuals
+from src.rag.ingestion.manifest import compute_manifest_hash, load_manifest, sha256_file
 from src.rag.retrieval.fusion import FusedChunk
 from src.rag.retrieval.lexical import Bm25Index, reciprocal_rank_fusion
 from src.rag.retrieval.mmr import mmr_select
@@ -69,11 +69,8 @@ def build_index(chunks: list[Document], embeddings: Embeddings) -> FAISS:
 
 def fingerprint(manuals_dir: Path, model_name: str, chunk_size: int, chunk_overlap: int) -> str:
     """Changes when a manual, the embedding model or the chunking changes: then the saved index is rebuilt."""
-    digest = hashlib.sha256(f"{model_name}|{chunk_size}|{chunk_overlap}".encode())
-    for pdf in sorted(manuals_dir.glob("*.pdf")):
-        digest.update(pdf.name.encode())
-        digest.update(hashlib.sha256(pdf.read_bytes()).digest())
-    return digest.hexdigest()[:16]
+    pdf_hashes = [(pdf.name, sha256_file(pdf)) for pdf in sorted(manuals_dir.glob("*.pdf"))]
+    return compute_manifest_hash(pdf_hashes, model_name, chunk_size, chunk_overlap)
 
 
 class ManualIndex:
@@ -88,6 +85,7 @@ class ManualIndex:
         hybrid: bool = True,
         mmr_lambda: float | None = None,
         mmr_fetch_k: int = 12,
+        document_count: int | None = None,
     ):
         if mmr_lambda is not None and not 0.0 <= mmr_lambda <= 1.0:
             raise ValueError("mmr_lambda must be in [0, 1] or None")
@@ -98,6 +96,7 @@ class ManualIndex:
         self.store = store
         self.chunk_count = chunk_count
         self.fingerprint = fingerprint_value
+        self.document_count = document_count
         self.embeddings = embeddings
         self.hybrid = hybrid
         if embeddings is not None:
@@ -145,14 +144,19 @@ class ManualIndex:
         if meta_file and meta_file.exists() and json.loads(meta_file.read_text()).get("fingerprint") == key:
             # Our own file, written below: FAISS keeps the docstore as a pickle, so loading needs this opt-in.
             store = FAISS.load_local(str(cache_dir), embeddings, allow_dangerous_deserialization=True)
-            return cls(store, store.index.ntotal, key, embeddings, hybrid, mmr_lambda, mmr_fetch_k)
+            manifest = load_manifest(cache_dir / "index_manifest.json")
+            doc_count = manifest.document_count if manifest else len(list(manuals_dir.glob("*.pdf")))
+            return cls(
+                store, store.index.ntotal, key, embeddings, hybrid, mmr_lambda, mmr_fetch_k, document_count=doc_count
+            )
         chunks = split_documents(load_manuals(manuals_dir), chunk_size, chunk_overlap)
         store = build_index(chunks, embeddings)
         if cache_dir:
             cache_dir.mkdir(parents=True, exist_ok=True)
             store.save_local(str(cache_dir))
             meta_file.write_text(json.dumps({"fingerprint": key, "chunks": len(chunks), "model": model_name}))
-        return cls(store, len(chunks), key, embeddings, hybrid, mmr_lambda, mmr_fetch_k)
+        doc_count = len(list(manuals_dir.glob("*.pdf")))
+        return cls(store, len(chunks), key, embeddings, hybrid, mmr_lambda, mmr_fetch_k, document_count=doc_count)
 
     def search(self, query: str, k: int) -> list[Hit]:
         if self.embeddings is None:
