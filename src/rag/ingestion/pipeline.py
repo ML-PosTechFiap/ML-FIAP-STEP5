@@ -107,6 +107,7 @@ def run_ingestion_pipeline(
         hybrid=hybrid,
         mmr_lambda=mmr_lambda,
         mmr_fetch_k=mmr_fetch_k,
+        document_count=manifest.document_count,
     )
     validate_index_sanity(index, chunks)
 

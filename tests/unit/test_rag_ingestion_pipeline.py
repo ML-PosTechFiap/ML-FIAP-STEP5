@@ -92,11 +92,23 @@ def test_ingestion_is_idempotent_and_force_rebuilds(tmp_path: Path) -> None:
     assert first.skipped is False
 
     manifest_path = cache_dir / MANIFEST_FILENAME
-    mtime_before = manifest_path.stat().st_mtime_ns
+    index_json_path = cache_dir / "index.json"
+    index_faiss_path = cache_dir / "index.faiss"
+    mtimes_before = (
+        manifest_path.stat().st_mtime_ns,
+        index_json_path.stat().st_mtime_ns,
+        index_faiss_path.stat().st_mtime_ns,
+    )
 
-    second = run_ingestion_pipeline(manuals_dir, BagOfWordsEmbeddings(), cache_dir=cache_dir, model_name="fake-v1")
+    second = run_ingestion_pipeline(
+        manuals_dir, BagOfWordsEmbeddings(), cache_dir=cache_dir, model_name="fake-v1"
+    )
     assert second.skipped is True
-    assert manifest_path.stat().st_mtime_ns == mtime_before
+    assert (
+        manifest_path.stat().st_mtime_ns,
+        index_json_path.stat().st_mtime_ns,
+        index_faiss_path.stat().st_mtime_ns,
+    ) == mtimes_before
 
     forced = run_ingestion_pipeline(
         manuals_dir, BagOfWordsEmbeddings(), cache_dir=cache_dir, model_name="fake-v1", force=True
@@ -155,7 +167,7 @@ def test_validate_chunks_and_sanity_query_reject_invalid_inputs() -> None:
         )
 
 
-def test_health_endpoint_exposes_manifest_without_internal_paths(tmp_path: Path, monkeypatch) -> None:
+def test_health_endpoint_exposes_manifest_without_internal_paths(tmp_path: Path) -> None:
     cache_dir = tmp_path / "vectorstore"
     manuals_dir = tmp_path / "manuals"
     manuals_dir.mkdir()
@@ -164,10 +176,6 @@ def test_health_endpoint_exposes_manifest_without_internal_paths(tmp_path: Path,
     )
     result = run_ingestion_pipeline(manuals_dir, BagOfWordsEmbeddings(), cache_dir=cache_dir, model_name="fake-v1")
     assert result.manifest is not None
-
-    import api.routes.health as health_module
-
-    monkeypatch.setattr(health_module, "VECTORSTORE_DIR", cache_dir)
 
     class _FakeChat:
         llm_available = False
