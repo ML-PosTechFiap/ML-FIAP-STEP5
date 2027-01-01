@@ -31,3 +31,19 @@ Comando: `LLM_PROVIDER=offline uv run python -m src.rag.mmr_eval --lambdas 1.0,0
 - Medido com embeddings de teste, não com o MiniLM de produção: os números não são comparáveis com a tabela do README.
 - Os λ foram avaliados no mesmo conjunto de 65 perguntas (sem holdout) e sem intervalo de confiança: é indício, não prova.
 - Por isso o padrão continua desligado; λ=0.7 é um ponto de partida conservador. Reavaliar com o modelo de produção antes de ativar.
+
+## Avaliação Offline com MiniLM Real (`all-MiniLM-L6-v2`, cache local)
+
+Medição no conjunto de teste sem vazamento (`k=4`, 55 perguntas, `LLM_PROVIDER=offline`):
+
+| Estratégia | Recall@4 | MRR | nDCG@4 |
+|---|---|---|---|
+| `hybrid_rrf` (produção) | 0.9818 | 0.8621 | 0.8925 |
+| `hybrid_weighted` | 0.9818 | 0.8621 | 0.8925 |
+| `bm25` | 0.9636 | 0.8682 | 0.8919 |
+| `hybrid_rerank` | 0.9818 | 0.8515 | 0.8851 |
+| `dense` | 0.9455 | 0.7621 | 0.8087 |
+| `mmr` (`lambda=0.7`) | 0.9455 | 0.8500 | 0.8743 |
+| `mmr` (`lambda=0.5`) | 0.8909 | 0.8197 | 0.8375 |
+
+**Decisão:** nenhuma estratégia superou `hybrid_rrf` de forma consistente no MiniLM (`hybrid_weighted` empatou, `bm25` e `mmr` tiveram Recall@4 e nDCG@4 menores). A estratégia padrão de produção permanece `hybrid_rrf` com `mmr_lambda=None`.
