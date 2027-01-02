@@ -196,3 +196,37 @@ def test_health_endpoint_exposes_manifest_without_internal_paths(tmp_path: Path)
     serialized = json.dumps(payload)
     assert str(tmp_path) not in serialized
     assert str(cache_dir) not in serialized
+
+
+def test_load_manifest_returns_none_on_corrupted_or_incomplete_json(tmp_path: Path) -> None:
+    corrupted = tmp_path / "corrupted.json"
+    corrupted.write_text("{not-valid-json", encoding="utf-8")
+    assert load_manifest(corrupted) is None
+
+    incomplete = tmp_path / "incomplete.json"
+    incomplete.write_text('{"manifest_version": "1.0"}', encoding="utf-8")
+    assert load_manifest(incomplete) is None
+
+
+def test_ingestion_rebuilds_when_chunk_size_or_model_changes(tmp_path: Path) -> None:
+    manuals_dir = tmp_path / "manuals"
+    manuals_dir.mkdir()
+    (manuals_dir / "manual.pdf").write_bytes(
+        _minimal_pdf_bytes("Procedimento de backup e restauracao do banco vetorial.")
+    )
+    cache_dir = tmp_path / "vectorstore"
+
+    first = run_ingestion_pipeline(
+        manuals_dir, BagOfWordsEmbeddings(), cache_dir=cache_dir, model_name="fake-v1", chunk_size=200
+    )
+    assert first.skipped is False
+
+    rebuilt_chunk = run_ingestion_pipeline(
+        manuals_dir, BagOfWordsEmbeddings(), cache_dir=cache_dir, model_name="fake-v1", chunk_size=150
+    )
+    assert rebuilt_chunk.skipped is False
+
+    rebuilt_model = run_ingestion_pipeline(
+        manuals_dir, BagOfWordsEmbeddings(), cache_dir=cache_dir, model_name="fake-v2", chunk_size=150
+    )
+    assert rebuilt_model.skipped is False
